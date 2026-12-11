@@ -1,13 +1,13 @@
 # 🧵 utils: параллельная обработка
 
-`mpmap` — параллельный аналог `map` — и пара помощников для матричных
-вычислений и перестановок.
+`mpmap` — параллельный аналог `map` — и помощники для матричных вычислений и
+подготовки аргументов.
 
 ## 🚀 Примеры
 
 ```python
 from pathlib import Path
-from utils import mpmap
+from utils import get_file_list, mpmap
 
 
 def file_size(path):
@@ -15,56 +15,33 @@ def file_size(path):
 
 
 # Посчитать размеры файлов параллельно
-files = ['frame_01.jpg', 'frame_02.jpg', 'frame_03.jpg']
+files = get_file_list('.', '.py')
 sizes = mpmap(file_size, files, num_procs=4, desc='Размеры файлов')
+print(sum(sizes))
 ```
 
 ```python
-import numpy as np
 from utils import apply_on_cartesian_product
 
 
-def iou(a, b):
-    return np.sum(a & b) / np.sum(a | b)
+def common_labels(first, second):
+    return len(set(first) & set(second))
 
 
-# Посчитать матрицу попарных IoU
-masks = [mask_a, mask_b, mask_c]
-matrix = apply_on_cartesian_product(iou, masks, symmetric=True, diag_val=1.0)
-```
-
-```python
-from utils import invzip, mpmap
-
-# Разложить пары аргументов для mpmap
-pairs = [(image_1, 'left'), (image_2, 'right')]
-images, sides = invzip(pairs)
-
-results = mpmap(process_side, images, sides)
+# Матрица попарных пересечений наборов меток
+label_sets = [{'car', 'bus'}, {'bus', 'tram'}, {'car'}]
+matrix = apply_on_cartesian_product(
+    common_labels,
+    label_sets,
+    symmetric=True,
+    num_procs=1,
+)
+print(matrix.shape)  # (3, 3)
 ```
 
 ## ⚙️ Параллельная обработка
 
 ### Обработать список в несколько процессов
-
-```python
-from pathlib import Path
-from utils import mpmap
-
-files = ['frame_01.jpg', 'frame_02.jpg', 'frame_03.jpg']
-
-
-def file_size(path):
-    return Path(path).stat().st_size
-
-
-sizes = mpmap(
-    file_size,
-    files,
-    num_procs=4,
-    desc='Размеры файлов',
-)
-```
 
 `mpmap` принимает несколько списков аргументов; они распараллеливаются
 попарно, как в `Pool.starmap`:
@@ -72,10 +49,12 @@ sizes = mpmap(
 ```python
 from utils import mpmap
 
-def crop_and_save(image, box, suffix):
-    ...
 
-mpmap(crop_and_save, images, boxes, suffixes, desc='Нарезка')
+def add(a, b):
+    return a + b
+
+
+print(mpmap(add, [1, 2], [10, 20], num_procs=1))  # [11, 22]
 ```
 
 `num_procs=0` (по умолчанию) берёт все ядра, `num_procs=1` выполняет код в
@@ -90,7 +69,12 @@ mpmap(crop_and_save, images, boxes, suffixes, desc='Нарезка')
 ```python
 from utils import mpmap
 
-areas = mpmap(compute_area, masks, batch_size=16, desc='Площади масок')
+
+def square(value):
+    return value * value
+
+
+print(mpmap(square, range(5), batch_size=2, num_procs=1))  # [0, 1, 4, 9, 16]
 ```
 
 ## ↔️ Перестановки
@@ -101,26 +85,11 @@ areas = mpmap(compute_area, masks, batch_size=16, desc='Площади масо�
 что ждёт `mpmap`:
 
 ```python
-from utils import invzip, mpmap
+from utils import invzip
 
-pairs = [(image_1, 'left'), (image_2, 'right')]
-images, sides = invzip(pairs)
-
-results = mpmap(process_side, images, sides)
-```
-
-### Переставить несколько списков одинаково
-
-```python
-from utils import reorder_lists
-
-names = ['car', 'person', 'bike']
-scores = [0.9, 0.6, 0.8]
-order = [2, 0, 1]
-
-names, scores = reorder_lists(order, names, scores)
-# names  == ['bike', 'car', 'person']
-# scores == [0.8, 0.9, 0.6]
+pairs = [(1, 'left'), (2, 'right')]
+numbers, sides = invzip(pairs)
+print(numbers, sides)  # [1, 2] ['left', 'right']
 ```
 
 ## 📐 Матрицы
@@ -128,28 +97,23 @@ names, scores = reorder_lists(order, names, scores)
 ### Матрица попарных значений
 
 `apply_on_cartesian_product` применяет функцию к каждой паре элементов и
-возвращает матрицу. Для симметричной функции (`symmetric=True`) считает только
-верхний треугольник:
+возвращает матрицу с `dtype=object`. Если `values2` не передан, функция
+работает с декартовым квадратом `values1`. Для симметричной функции
+(`symmetric=True`) считается только верхний треугольник, а результат
+отражается на нижний.
 
-```python
-import numpy as np
-from utils import apply_on_cartesian_product
-
-def iou(a, b):
-    return np.sum(a & b) / np.sum(a | b)
-
-masks = [mask_a, mask_b, mask_c]
-matrix = apply_on_cartesian_product(iou, masks, symmetric=True, diag_val=1.0)
-```
-
-Если `values2` не передан, функция работает с декартовым квадратом `values1`.
-Диагональ можно сразу заполнить через `diag_val`, не вызывая функцию.
+`diag_val` заполняет диагональ без вызова функции, но только когда `values2`
+не передан. Диагональ можно посчитать и самой функцией — как в примере выше.
 
 ## ⚠️ Ограничения
 
 - Аргументы и результаты `mpmap` должны быть сериализуемы `pickle`: лямбды и
   локальные функции не подойдут, нужна функция верхнего уровня.
+- В скрипте с `num_procs > 1` нужен `if __name__ == '__main__':`; в ноутбуке
+  и интерактивной сессии используйте `num_procs=1`.
 - Побочные эффекты в дочерних процессах не возвращаются в родительский;
   результат передавайте только через возвращаемое значение.
 - `mpmap` не управляет памятью GPU: внутри процесса каждый воркер загрузит
   свою копию модели, если она создаётся в функции.
+- `apply_on_cartesian_product` возвращает матрицу объектов, а не чисел:
+  приводите `dtype` самостоятельно, если нужны вычисления над ней.

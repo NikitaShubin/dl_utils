@@ -2197,6 +2197,7 @@ class ImportVisitor(ast.NodeVisitor):
         # ELK даёт более чистую раскладку, чем dagre:
         lines = [
             '%%{init: {"flowchart": {"defaultRenderer": "elk", "curve": "basis"}}}%%',
+            '%%{init: {"elk": {"lineHops": false}}}%%',
             'graph RL',
         ]
 

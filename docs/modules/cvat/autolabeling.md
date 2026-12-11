@@ -2,111 +2,118 @@
 
 Применение модели к готовой CVAT-задаче или к распакованному бекапу. Модель —
 любой вызываемый объект, который принимает RGB-кадр и возвращает датафрейм в
-формате CVAT.
+формате CVAT или `None`.
 
 ## 🚀 Примеры
 
 ```python
-# Применить модель к готовой задаче
-from cvat import tasks_auto_annottation
-from gdinoal import GDino
+# Применить функцию-модель к задаче из одного изображения
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-gdino = GDino(prompt2label={'Person': 'person'})
-tasks = tasks_auto_annottation(tasks, gdino.img2df, label='person')
+import cv2
+import numpy as np
+from cvat import add_row2df, new_df, tasks_auto_annottation
+
+def img2df(image):
+    return add_row2df(
+        new_df(), label='person', type='rectangle',
+        points=[10, 10, 100, 100], frame=0, true_frame=0,
+    )
+
+with TemporaryDirectory() as tmp:
+    image = Path(tmp) / 'frame_01.jpg'
+    cv2.imwrite(str(image), np.zeros((480, 640, 3), dtype=np.uint8))
+    tasks = [[(None, str(image), {0: 0})]]
+    annotated = tasks_auto_annottation(tasks, img2df, label='person')
+    print(len(annotated[0][0]))  # 1
 ```
 
 ```python
-# Разметить весь бекап: по XML на каждую задачу
-from cvat import cvat_backup_dir2auto_annotation_xmls
-from gdinoal import GDino
+# Разметить одну задачу из распакованного бекапа
+from pathlib import Path
 
-gdino = GDino(prompt2label={'Person': 'person'})
-cvat_backup_dir2auto_annotation_xmls(
-    'backups/Project_1',
-    gdino.img2df,
-    label='person',
-    xml_dir='exports/auto',
-)
-```
+from cvat import add_row2df, cvat_backup_task_dir2auto_annotation_xml, new_df
 
-## 🎯 Разметка задач
+def img2df(image):
+    return add_row2df(
+        new_df(), label='person', type='rectangle',
+        points=[10, 10, 100, 100], frame=0, true_frame=0,
+    )
 
-### Разметить задачу
-
-```python
-from cvat import tasks_auto_annottation
-from gdinoal import GDino
-
-gdino = GDino(prompt2label={'Person': 'person'})
-
-tasks = tasks_auto_annottation(
-    tasks,
-    gdino.img2df,
-    label='person',
-    store_prev_annotation=True,
-    desc='Авторазметка',
-)
-```
-
-`store_prev_annotation=True` сохраняет исходную разметку и добавляет новую;
-`False` заменяет её результатом модели. Параметр `label` заполняет пропущенные
-метки в ответе модели.
-
-### Постобработка подзадач
-
-```python
-from cvat import hide_skipped_objects_in_subtask
-
-tasks = tasks_auto_annottation(
-    tasks,
-    gdino.img2df,
-    label='person',
-    postprocess_filters=[hide_skipped_objects_in_subtask],
-)
-```
-
-Фильтр получает и возвращает подзадачу `(df, file, true_frames)`. Так можно
-скрыть объекты в кадрах, где модель их не нашла.
-
-### Сброс модели
-
-Если у `img2df` есть метод `reset`, он вызывается до и после обработки. Это
-важно для трекеров и моделей с состоянием.
-
-## 💾 Разметка бекапов
-
-### Разметить одну задачу из бекапа
-
-```python
-from cvat import cvat_backup_task_dir2auto_annotation_xml
-
+Path('exports').mkdir(exist_ok=True)
 cvat_backup_task_dir2auto_annotation_xml(
     'backups/Project_1/Task_1',
-    gdino.img2df,
+    img2df,
     label='person',
     xml_file='exports/Task_1_auto.xml',
-    desc='Авторазметка задачи',
 )
 ```
 
-Функция читает распакованную задачу, применяет модель и сохраняет XML,
-совместимый с CVAT.
-
-### Разметить весь бекап
-
 ```python
-from cvat import cvat_backup_dir2auto_annotation_xmls
+# Разметить все задачи бекапа и сохранить XML в общую папку
+from pathlib import Path
 
+from cvat import add_row2df, cvat_backup_dir2auto_annotation_xmls, new_df
+
+def img2df(image):
+    return add_row2df(
+        new_df(), label='person', type='rectangle',
+        points=[10, 10, 100, 100], frame=0, true_frame=0,
+    )
+
+Path('exports/auto').mkdir(parents=True, exist_ok=True)
 cvat_backup_dir2auto_annotation_xmls(
     'backups/Project_1',
-    gdino.img2df,
+    img2df,
     label='person',
     xml_dir='exports/auto',
     num_procs=2,
 )
 ```
 
-Для каждой задачи создаётся отдельный XML в `xml_dir`.
+Для примеров с бекапами нужна папка с распакованными задачами CVAT. Вместо
+`img2df` можно передать метод реальной модели, например
+[`GDino.img2df`](../gdinoal.md).
+
+## 🎯 Разметка задач
+
+### Разметить задачу
+
+`tasks_auto_annottation` перебирает подзадачи и кадры, вызывает модель и
+собирает результат в датафрейм. `store_prev_annotation=True` сохраняет
+исходную разметку и добавляет новую; `False` заменяет её результатом модели.
+Параметр `label` заполняет только пропущенные метки в ответе модели.
+
+### Постобработка подзадач
+
+`postprocess_filters` — список функций, которые получают и возвращают
+подзадачу `(df, file, true_frames)`. Так можно применить
+[`hide_skipped_objects_in_subtask`](processing.md) или
+[`autofix_subtask`](processing.md) сразу после модели.
+
+### Сброс модели
+
+`task_auto_annottation` вызывает `img2df.reset()` перед каждой задачей, если
+метод существует. `tasks_auto_annottation` дополнительно сбрасывает модель
+после обработки всего списка. Для модели с состоянием это важно: трекер не
+должен переносить состояние из одной задачи в другую.
+
+## 💾 Разметка бекапов
+
+### Разметить одну задачу из бекапа
+
+`cvat_backup_task_dir2auto_annotation_xml` читает распакованную задачу,
+применяет модель и сохраняет XML, совместимый с CVAT. Если `xml_file` не
+указан, файл создаётся в папке задачи. Функция требует ровно одну подзадачу и
+падает на утверждении `len(task) == 1`, если подзадач больше.
+
+### Разметить весь бекап
+
+`cvat_backup_dir2auto_annotation_xmls` обходит папки задач и создаёт для
+каждой отдельный XML. Папку из `xml_dir` нужно создать заранее: в текущей
+версии функция не создаёт её, а проверяет `os.path.isdir(xml_dir)`.
+Если `xml_dir` не указан, XML пишутся рядом с папками задач.
 
 ## ⚠️ Ограничения
 
@@ -114,6 +121,8 @@ cvat_backup_dir2auto_annotation_xmls(
   метки получат `label` из аргумента.
 - `cvat_backup_task_dir2auto_annotation_xml` работает только с задачами из
   одной подзадачи.
+- `cvat_backup_dir2auto_annotation_xmls` не создаёт `xml_dir`; создайте папку
+  до вызова, иначе запись не удастся.
 - При `num_procs > 1` модель копируется в каждый процесс; GPU-память может
   закончиться.
 - Авторазметка не проверяет геометрию: контуры могут выходить за границы

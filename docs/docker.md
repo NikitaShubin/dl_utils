@@ -1,8 +1,8 @@
 # 🐋 Docker-окружение
 
 Контейнер с GPU, JupyterLab, OpenCode и всеми зависимостями `dl_utils`.
-Корень основного проекта монтируется в `/workspace`, поэтому пути в коде
-совпадают с путями на хосте.
+Корень основного проекта монтируется в `/workspace`, поэтому относительные
+пути внутри проекта совпадают с путями на хосте, а абсолютные — нет.
 
 ## 🚀 Запустить
 
@@ -42,6 +42,7 @@ docker/restart.sh      # stop + run + open
 docker/run.sh experiment_1
 docker/open.sh experiment_1
 docker/stop.sh experiment_1
+docker/restart.sh experiment_1
 ```
 
 `open.sh` ждёт до 90 секунд, пока `cmd.sh` подготовит окружение и напечатает
@@ -62,14 +63,21 @@ export OPENCODE_CLI_PORT=4097
 export OLLAMA_HOST='http://localhost:11434'
 ```
 
-- `JUPYTER_PASS` — пароль JupyterLab; без него вход без пароля.
-- `JUPYTER_PORT` — порт JupyterLab.
-- `OPENCODE_WEB_PASS` — пароль OpenCode Web; без него веб-сервер не
-  запускается.
-- `OPENCODE_WEB_PORT`, `OPENCODE_CLI_PORT` — порт веб-сервера и порт фонового
-  сервиса для TUI.
-- `OLLAMA_HOST` — адрес Ollama; при заданном значении `ollm_utils`
-  настраивает провайдеры для Jupyter-AI и OpenCode.
+Значения в примере — рабочие; ниже — что подставляется, если переменная не
+задана:
+
+| Переменная | По умолчанию | Поведение |
+| :--- | :--- | :--- |
+| `JUPYTER_PASS` | не задан | вход без пароля |
+| `JUPYTER_PORT` | `8888` | порт JupyterLab |
+| `OPENCODE_WEB_PASS` | не задан | веб-сервер не запускается |
+| `OPENCODE_WEB_PORT` | `8000` | порт OpenCode Web |
+| `OPENCODE_CLI_PORT` | `4097` | порт фонового сервиса для TUI |
+| `OLLAMA_HOST` | не задан | автонастройка провайдеров не выполняется |
+
+`JUPYTER_PASS` и `OPENCODE_WEB_PASS` — пароли; без них соответствующая
+защита не включается. `OLLAMA_HOST` при заданном значении заставляет
+`ollm_utils` настроить провайдеры для Jupyter-AI и OpenCode.
 
 ## 📂 Что монтируется
 

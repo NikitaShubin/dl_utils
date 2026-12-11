@@ -4,13 +4,17 @@
 бекапы, экспорт и импорт разметки, а также локальное редактирование копий
 разметки с отправкой обратно.
 
-**Зависимости:** `cvat.py`, `utils.py`, `video_utils.py`, `cvat_sdk`,
-`pandas`, `numpy`, `Pillow`, `urllib3`, `tqdm`.
+**Зависимости:** [`cvat.py`](../cvat/README.md),
+[`utils.py`](../utils/README.md), [`video_utils.py`](../video_utils.md),
+`cvat_sdk`, `pandas`, `numpy`, `Pillow`, `urllib3`, `tqdm`.
 
 ## 🚀 Примеры
 
+Для примеров нужен запущенный CVAT-сервер с проектом `Project 1` и задачей
+`Task 1`.
+
 ```python
-# Подключиться к серверу и открыть задачу по имени в CVAT
+# Подключиться к серверу и открыть задачу по имени
 from cvat_srv import CVATSRV
 
 srv = CVATSRV(
@@ -18,24 +22,30 @@ srv = CVATSRV(
     username='admin',
     password='admin',
 )
-
 task = srv['Project 1']['Task 1']
 print(task.url)
 ```
 
 ```python
 # Скачать бекап задачи
+from cvat_srv import CVATSRV
+
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+task = srv['Project 1']['Task 1']
 task_path = task.backup('./backups', desc='Бекап задачи')
+print(task_path)
 ```
 
 ```python
 # Изменить разметку в локальной копии и отправить обратно
-local_task = srv['Project 1']['Task 1'].clone()
+from cvat_srv import CVATSRV
 
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+local_task = srv['Project 1']['Task 1'].clone()
 for job in local_task.data:
     job.df = job.df[job.df['label'] != 'person']
-
 updated_task = local_task.push()
+print(updated_task.url)
 ```
 
 Экземпляр `CVATSRV` ведёт себя как словарь: `srv['Project 1']` — проект,

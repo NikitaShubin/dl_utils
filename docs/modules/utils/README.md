@@ -3,7 +3,9 @@
 Файлы, изображения и видео, параллельная обработка, сериализация, тайминг и
 диагностика. Базовый модуль, от которого зависят почти все остальные.
 
-**Зависимости:** NumPy, OpenCV, pandas, Matplotlib, PyYAML, tqdm, IPython;
+Примеры ищут изображения в папке `data`; подставьте свой путь.
+
+**Зависимости:** NumPy, OpenCV, Matplotlib, PyYAML, tqdm, IPython;
 `jupyter-beeper` — опционально для `Beep`.
 
 ## 🚀 Примеры
@@ -29,14 +31,14 @@ def file_size(path):
 
 # Посчитать размеры файлов параллельно
 files = get_file_list('data', '.jpg')
-sizes = mpmap(file_size, files, desc='Размеры')
+sizes = mpmap(file_size, files, num_procs=1, desc='Размеры')
 print(sum(sizes))
 ```
 
 ## 🗂️ Разделы
 
 - [Изображения и видео](media.md) — чтение кадров, паддинг, превью, плёнка,
-  контрастный текст
+  маски, палитры, текст и таблицы
 - [Файлы и архивы](files.md) — `mkdirs`, `rmpath`, `get_file_list`, `Zipper`,
   распаковка
 - [Параллельная обработка](parallel.md) — `mpmap`, матрицы, батчи, `invzip`
@@ -44,7 +46,8 @@ print(sum(sizes))
 - [Ноутбуки и тайминг](notebook.md) — `TimeIt`, `AnnotateIt`, `Beep`,
   `DelayedInit`, `Retry`
 - [Диагностика и граф](diagnostics.md) — `ImportVisitor`,
-  `draw_repo_dependency_graph`, `draw_repo_dependency_graph_dot`, `obj_diff`
+  `draw_repo_dependency_graph`, `draw_repo_dependency_graph_dot`, `obj_diff`,
+  `SuppressModuleLogs`
 - [Разное](misc.md) — римские числа, индексы, случайные зёрна, `CircleInd`
 
 ## 🔧 Как устроено

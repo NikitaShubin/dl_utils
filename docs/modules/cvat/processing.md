@@ -1,118 +1,132 @@
 # ⚙️ cvat: постобработка разметки
 
-Интерполяция, разбиение по сценам, склейка многоконтурных объектов, трекинг
-форм и вспомогательные операции над задачами.
+Интерполяция, разбиение по сценам, склейка многоконтурных объектов, обрезка
+и вспомогательные операции над задачами.
 
 ## 🚀 Примеры
 
 ```python
-# Интерполировать контуры во всех задачах
-from cvat import interpolate_tasks_df
+# Интерполировать контуры между ключевыми кадрами
+from cvat import add_row2df, interpolate_df, new_df
 
-tasks = interpolate_tasks_df(tasks, desc='Интерполяция')
+df = new_df()
+for frame, true_frame in ((0, 0), (2, 20)):
+    df = add_row2df(
+        df, label='car', frame=frame, true_frame=true_frame, track_id=0,
+        type='rectangle', points=[100, 100, 200, 200],
+    )
+dense = interpolate_df(df, {0: 0, 1: 10, 2: 20})
+print(dense.sort_values('frame')['frame'].tolist())  # [0, 1, 2]
 ```
 
 ```python
-# Связать покадровые детекции в треки по IoU
-from cvat import subtask_shapes2tracks
+# Обрезать разметку по области и отбросить мелкие пересечения
+from cvat import add_row2df, crop_df_labels, new_df
 
-df, file, true_frames = subtask_shapes2tracks(subtask, minIoU=0.6)
-```
-
-```python
-# Применить морфологию и фильтр по площади к маскам
-from cvat import apply_mask_processing2df
-from seg import DropByArea, Morphology
-
-df = apply_mask_processing2df(
-    df,
-    imsize=(1080, 1920),
-    processing=[Morphology('close', 5), DropByArea(min_area=100)],
+df = add_row2df(
+    new_df(), label='car', frame=0, true_frame=0,
+    type='rectangle', points=[200, 200, 400, 400],
 )
+cropped = crop_df_labels(df, bbox=[100, 100, 300, 300], area_part_th=0.2)
+print(cropped.loc[0, 'points'].tolist())  # [100.0, 100.0, 200.0, 200.0]
 ```
 
-## 🔄 Геометрия
+```python
+# Разрезать большое изображение и разметку на тайлы
+import numpy as np
+from cvat import add_row2df, new_df, split_image_and_labels2tiles
+
+image = np.zeros((120, 160, 3), dtype=np.uint8)
+df = add_row2df(
+    new_df(), label='car', frame=0, true_frame=0,
+    type='rectangle', points=[0, 0, 160, 120],
+)
+tiles = split_image_and_labels2tiles(
+    df, image, max_im_size=(100, 100), area_part_th=0.5,
+)
+print(len(tiles))  # 4
+```
+
+## 🔄 Интерполяция и сцены
 
 ### Интерполировать контуры
 
-```python
-from cvat import interpolate_df, interpolate_tasks_df
-
-df = interpolate_df(df, true_frames)
-
-tasks = interpolate_tasks_df(tasks, desc='Интерполяция')
-```
-
 CVAT хранит только ключевые кадры. `interpolate_df` добавляет контуры для
 промежуточных кадров, чтобы датафрейм был плотным. `interpolated_only=True`
-возвращает только добавленные строки.
+возвращает только добавленные строки. `interpolate_tasks_df` применяет
+функцию ко всем подзадачам списка задач.
+
+Интерполяция требует полного `true_frames`: по нему вычисляются индексы
+кадров.
 
 ### Разбить по сценам
 
 ```python
-from cvat import split_true_frames_in_tasks
+from cvat import (
+    cvat_backups2raw_tasks,
+    interpolate_tasks_df,
+    split_true_frames_in_tasks,
+)
 
-tasks = split_true_frames_in_tasks(tasks, desc='Разбиение по сценам')
+tasks = cvat_backups2raw_tasks('backups')
+tasks = interpolate_tasks_df(tasks)
+scenes = split_true_frames_in_tasks(tasks, desc='Разбиение по сценам')
 ```
 
 Метки `scene-start` и `scene-finish` задают границы. Разбиение выполняется
-после интерполяции; иначе границы могут попасть между ключевыми кадрами.
+после интерполяции; иначе границы могут попасть между ключевыми кадрами. Для
+примера нужна папка с распакованным бекапом CVAT: функция читает `task.json`
+рядом с файлом задачи.
 
 ### Склеить многоконтурные объекты
 
 ```python
-from cvat import tasks_fuse_multipoly
+from cvat import add_row2df, new_df, task_fuse_multipoly
 
-tasks = tasks_fuse_multipoly(tasks, smart=True, desc='Склейка контуров')
+df = add_row2df(
+    new_df(), label='car', frame=0, true_frame=0, type='polygon',
+    points=[100, 100, 300, 100, 300, 300, 100, 300, 100, 100],
+)
+task = [(df, 'video.mp4', {0: 0})]
+fused = task_fuse_multipoly(task, smart=True)
+print(len(fused[0][0].loc[0, 'points']))
 ```
+
+`task_fuse_multipoly` обрабатывает одну задачу; `tasks_fuse_multipoly`
+применяет её к списку задач через `mpmap`.
 
 CVAT хранит объект с дырками как один контур с повторяющимися точками.
 `smart=True` аккуратнее сохраняет форму, `smart=False` просто убирает повторы.
 
-### Разрезать большие кадры
-
-```python
-from cvat import split_image_and_labels2tiles
-
-tiles = split_image_and_labels2tiles(
-    df,
-    image,
-    max_im_size=(1080, 1920),
-    area_part_th=0.5,
-)
-for tile_df, tile_image in tiles:
-    ...
-```
-
-Изображение и разметка режутся на перекрывающиеся части. Метка сохраняется,
-если после обрезки осталось не меньше `area_part_th` её площади.
-
-### Обрезать разметку
-
-```python
-from cvat import crop_df_labels
-
-cropped = crop_df_labels(df, bbox=[100, 100, 900, 700], area_part_th=0.3)
-```
-
-## 🧹 Фильтрация
+## 🧹 Фильтрация и исправление
 
 ### Удалить дубли
 
 ```python
-from cvat import drop_label_duplicates_in_tasks
+from cvat import add_row2df, new_df
 
-tasks = drop_label_duplicates_in_tasks(tasks, desc='Удаление дублей')
+df = new_df()
+df = add_row2df(df, label='car', frame=0, true_frame=0)
+df = add_row2df(df, label='car', frame=0, true_frame=0)
+clean = df[~df.astype(str).duplicated()]
+print(len(clean))  # 1
 ```
 
-Строки сравниваются по всем полям; полностью совпадающие записи удаляются.
+`drop_label_duplicates_in_task` и `drop_label_duplicates_in_tasks` в текущей
+версии не работают на обычном датафрейме: столбец `attribs` хранит словарь, а
+`DataFrame.drop_duplicates` не умеет хешировать словари и падает с
+`TypeError: unhashable type: 'dict'`. Пока используйте ручную очистку, как в
+примере, или удаляйте дубли до заполнения `attribs`.
 
 ### Удалить неразмеченные кадры
 
 ```python
-from cvat import drop_unlabeled_frames
+from cvat import add_row2df, drop_unlabeled_frames, new_df
 
-tasks = drop_unlabeled_frames(tasks)
+df = add_row2df(new_df(), label='car', frame=0, true_frame=0)
+tasks = [[(df, 'video.mp4', {0: 0, 1: 10})]]
+filtered = drop_unlabeled_frames(tasks)
+print(sorted(filtered[0][0][2]))  # [0]
 ```
 
 Полезно, если в кадре не может не быть объектов, а разметчик пропустил
@@ -121,60 +135,93 @@ tasks = drop_unlabeled_frames(tasks)
 ### Исправить противоречия
 
 ```python
-from cvat import autofix_df, hide_skipped_objects_in_df
+from cvat import add_row2df, autofix_df, new_df
 
-df = autofix_df(df)
-df = hide_skipped_objects_in_df(df, true_frames)
+df = new_df()
+for frame, label in ((0, 'car'), (1, 'truck'), (2, 'car')):
+    df = add_row2df(
+        df, label=label, frame=frame, true_frame=frame, track_id=0,
+        type='rectangle', points=[100, 100, 200, 200],
+    )
+fixed = autofix_df(df)
+print(fixed['label'].tolist())  # ['car', 'car', 'car']
 ```
 
-`autofix_df` убирает смену класса внутри одного трека и другие конфликты.
-`hide_skipped_objects_in_df` ставит `outside=True` там, где объекта не было в
-кадре, вместо интерполяции между далёкими ключами.
+`autofix_df` убирает смену класса внутри одного трека: оставляет самый
+популярный класс. Функция не проверяет геометрию и не исправляет выход за
+границы кадра.
+
+### Скрыть пропущенные объекты
+
+```python
+from cvat import add_row2df, hide_skipped_objects_in_df, new_df
+
+df = new_df()
+for frame in (0, 2):
+    df = add_row2df(
+        df, label='car', frame=frame, true_frame=frame * 10, track_id=0,
+        type='rectangle', points=[100, 100, 200, 200],
+    )
+closed = hide_skipped_objects_in_df(df, {0: 0, 1: 10, 2: 20})
+print(closed[['frame', 'outside']].to_dict('records'))
+```
+
+Функция ставит `outside=True` в кадре после последнего видимого объекта,
+вместо интерполяции до следующего ключевого кадра. Входной датафрейм не должен
+содержать строк с `outside=True`: функция проверяет это утверждением.
+
+Для авторазметки есть обёртки `autofix_subtask(subtask)` и
+`hide_skipped_objects_in_subtask(subtask)`: они применяют `autofix_df` и
+`hide_skipped_objects_in_df` к подзадаче и возвращают новый кортеж
+`(df, file, true_frames)`. Их удобно передавать в `postprocess_filters`.
 
 ### Применить фильтры к маскам
 
 ```python
-from cvat import apply_mask_processing2df
+from cvat import add_row2df, apply_mask_processing2df, new_df
 from seg import DropByArea, Morphology
 
-df = apply_mask_processing2df(
+df = add_row2df(
+    new_df(), label='car', frame=0, true_frame=0,
+    type='polygon', points=[100, 100, 200, 100, 200, 200],
+)
+processed = apply_mask_processing2df(
     df,
     imsize=(1080, 1920),
-    processing=[Morphology('close', 5), DropByArea(min_area=100)],
+    processing=[Morphology('close', 5), DropByArea(max_area=100000)],
     mpmap_kwargs={'desc': 'Фильтрация масок'},
 )
 ```
 
-Фильтры должны сохранять число и порядок масок: результат записывается обратно
-в те же строки.
+Фильтры должны сохранять число масок. Порядок не проверяется: если фильтр
+переставит маски, контуры попадут в чужие строки. Для запуска нужен модуль
+`seg` и его зависимости, включая `numba`.
+
+## ✂️ Обрезка и тайлы
+
+### Обрезать разметку
+
+`crop_df_labels` приводит все фигуры к обрамляющим прямоугольникам, обрезает
+их по `bbox` и оставляет строки, у которых сохранилась достаточная доля
+площади. Результат всегда имеет тип `rectangle`.
+
+### Разрезать на тайлы
+
+`split_image_and_labels2tiles` режет изображение и разметку на
+перекрывающиеся части. Если изображение меньше `max_im_size`, возвращается
+один тайл, а метки обрезаются по границам изображения. Объекты на стыках
+тайлов не дедуплицируются.
 
 ## 🎯 Трекинг
 
-### Трекинг несвязных форм
+`subtask_shapes2tracks` и `bidirectional_subtask_shapes2tracks` задуманы для
+связывания покадровых детекций в треки по IoU. В текущей версии обе функции
+не работают: они вызывают `get_column_ind('track_id')` без датафрейма, поэтому
+падают с `TypeError` до начала трекинга.
 
-```python
-from cvat import subtask_shapes2tracks
-
-df, file, true_frames = subtask_shapes2tracks(
-    subtask,
-    minIoU=0.6,
-    depth=20,
-    untracked_label='unlabeled',
-    desc='Трекинг форм',
-)
-```
-
-Функция связывает покадровые детекции в треки по IoU. Полезна после
-авторазметки, которая работает с отдельными кадрами. Ключевой кадр лучше
-разметить вручную.
-
-Для ключевого кадра в середине видео:
-
-```python
-from cvat import bidirectional_subtask_shapes2tracks
-
-df, file, true_frames = bidirectional_subtask_shapes2tracks(subtask)
-```
+Для трекинга используйте внешний трекер, например
+[`boxmot_utils`](../boxmot_utils.md), и собирайте результат в датафрейм через
+[`add_row2df`](dataframes.md).
 
 ## ⚠️ Ограничения
 
@@ -182,9 +229,13 @@ df, file, true_frames = bidirectional_subtask_shapes2tracks(subtask)
   индексам.
 - Разбиение по сценам рассчитано на метки `scene-start`/`scene-finish`; другие
   имена игнорируются.
-- `subtask_shapes2tracks` не различает классы: формы с разными метками могут
-  попасть в один трек.
-- `apply_mask_processing2df` проверяет только число масок, но не их порядок:
-  если фильтр переставит маски, контуры попадут в чужие строки.
+- `drop_label_duplicates_in_task` и `drop_label_duplicates_in_tasks` падают на
+  словаре `attribs`; `cvat_backups2tasks` из-за этого не завершает обработку
+  непустого бекапа.
+- `subtask_shapes2tracks` и `bidirectional_subtask_shapes2tracks` содержат
+  ошибку вызова `get_column_ind` и не работают.
+- `apply_mask_processing2df` проверяет только число масок, но не их порядок.
 - `split_image_and_labels2tiles` не дедуплицирует объекты на пересечениях
   тайлов.
+- `crop_df_labels` теряет исходный тип фигуры: все результаты становятся
+  прямоугольниками.

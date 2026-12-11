@@ -4,32 +4,45 @@
 квантизация, а также инференс ONNX как обычной функции изображение → маска.
 
 **Зависимости:** `onnx`, `onnxmltools`, `onnxruntime`, `onnxconverter-common`,
-`numpy`, `tqdm`, `ml_utils.py`, `utils.py`; `tf2onnx` — только для
-`keras2onnx`.
+`numpy`, `tqdm`, [`ml_utils.py`](ml_utils.md), [`utils.py`](utils/README.md);
+`tf2onnx` — только для `keras2onnx`.
 
 ## 🚀 Примеры
 
 ```python
 # Конвертировать Keras-модель в набор ONNX-вариантов
+import keras
+
 from onnx_utils import keras2onnx
 
+model = keras.models.load_model('model.keras')
 f32, f16, dyn, stc = keras2onnx(
     model,
     f32='exports/model_f32.onnx',
     f16='exports/model_f16.onnx',
     dyn='exports/model_uint8.onnx',
+    stc=None,
 )
 ```
+
+Для примера нужен сохранённый файл `model.keras`.
 
 ```python
 # Запустить инференс ONNX-модели на изображении
 import cv2
+import numpy as np
+
 from onnx_utils import ONNXModel
 
 model = ONNXModel('exports/model_f16.onnx')
 image = cv2.imread('frame_01.jpg')[..., ::-1]
+image = image.astype(np.float32) / 255
 mask = model(image)
+print(mask.shape)
 ```
+
+Для примера нужны ONNX-файл и изображение. Нормируйте вход так же, как при
+обучении: `ONNXModel` меняет только тип, но не диапазон значений.
 
 ```python
 # Достать веса из ONNX-файла
@@ -43,18 +56,6 @@ print([w.shape for w in weights])
 
 ### Конвертировать Keras-модель
 
-```python
-from onnx_utils import keras2onnx
-
-f32, f16, dyn, stc = keras2onnx(
-    model,
-    f32='exports/model_f32.onnx',
-    f16='exports/model_f16.onnx',
-    dyn='exports/model_uint8.onnx',
-    stc=None,
-)
-```
-
 Функция сохраняет до четырёх вариантов и возвращает их объекты:
 
 - `f32` — обычная float32-модель;
@@ -62,49 +63,30 @@ f32, f16, dyn, stc = keras2onnx(
 - `dyn` — динамическая квантизация в uint8;
 - `stc` — статическая int8-квантизация, требует калибровочный набор `ds`.
 
-Чтобы отключить вариант, передайте `None` вместо пути.
+Чтобы отключить вариант, передайте `None` вместо пути. Пример есть в разделе
+[«Примеры»](#-примеры).
 
 ### Статическая квантизация
 
-```python
-from onnx_utils import keras2onnx
-
-f32, f16, dyn, stc = keras2onnx(
-    model,
-    f32='exports/model_f32.onnx',
-    f16=None,
-    dyn=None,
-    stc='exports/model_int8.onnx',
-    ds=calibration_dataset,  # коллекция пар (изображение, маска)
-)
-```
-
-`DataReader` внутри создаёт `InferenceSession`, берёт имя входа и подаёт батчи
-по одному. Калибровочных примеров должно быть достаточно, чтобы покрыть
-диапазоны активаций.
+Для `stc` передайте путь и коллекцию `ds` с парами «вход — целевое значение».
+`DataReader` создаёт `InferenceSession`, берёт имя первого входа и подаёт
+батчи по одному, используя `batch[0]`. Калибровочных примеров должно быть
+достаточно, чтобы покрыть диапазоны активаций.
 
 ### Инференс ONNX-модели
 
-```python
-import cv2
-from onnx_utils import ONNXModel
+`ONNXModel` сам определяет порядок осей входа, приводит изображение к типу
+модели и возвращает результат в раскладке, обратной входной. Для NCHW-входа
+изображение HWC переставляется в CHW, а выход — обратно.
 
-model = ONNXModel('exports/model_f16.onnx')
-image = cv2.imread('frame_01.jpg')[..., ::-1]
-mask = model(image)
-```
-
-`ONNXModel` сам определяет порядок осей входа и приводит изображение к нужному
-типу. Результат возвращается в том же порядке осей, что и вход.
+Нормализацию обёртка не выполняет: если модель обучалась на `[0, 1]`,
+разделите изображение на 255; если на `[0, 255]`, оставьте значения как есть.
+Пример есть в разделе [«Примеры»](#-примеры).
 
 ### Достать веса
 
-```python
-from onnx_utils import get_weights
-
-weights = get_weights('exports/model_f32.onnx')
-print([w.shape for w in weights])
-```
+`get_weights` возвращает список массивов из `graph.initializer` ONNX-модели.
+Пример есть в разделе [«Примеры»](#-примеры).
 
 ## ⚠️ Ограничения
 
@@ -112,6 +94,9 @@ print([w.shape for w in weights])
   бросает `ImportError`.
 - `ONNXModel` поддерживает только float32 и float16 на входе; другие типы
   дают `ValueError`.
+- `ONNXModel` не нормализует вход и не проверяет диапазон значений.
+- `ONNXModel` определяет раскладку через `is_channel_first`. При `None` в
+  пространственных размерах сравнение падает с `TypeError`.
 - Обёртка использует первый вход и первый выход модели. Многовходовые модели
   требуют собственного кода.
 - Статическая квантизация пишет временный `tmp.onnx` и удаляет его только

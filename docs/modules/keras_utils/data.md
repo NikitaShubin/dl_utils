@@ -1,12 +1,13 @@
-# 🗂️ keras_utils: данные
+# 🗃️ keras_utils: данные
 
 `SegDataLoader` — `keras.utils.Sequence` для сегментационных датасетов с
 папками `inp` и `out`.
 
 ## 🚀 Примеры
 
+Проверить загрузчик на своём датасете:
+
 ```python
-# Загрузить датасет из папок inp/out
 from keras_utils import SegDataLoader
 
 train_loader = SegDataLoader(
@@ -15,12 +16,14 @@ train_loader = SegDataLoader(
     batch_size=8,
     shuffle=True,
 )
-
-model.fit(train_loader, epochs=20)
+print(len(train_loader), train_loader[0][0].shape)
 ```
 
+Для примера нужен датасет с папками `inp` и `out`.
+
+Добавить аугментацию Albumentations:
+
 ```python
-# Добавить аугментацию Albumentations
 import albumentations as A
 
 from keras_utils import SegDataLoader
@@ -38,8 +41,11 @@ loader = SegDataLoader(
 )
 ```
 
+Повторить семплы в эпохе и посмотреть случайный батч:
+
 ```python
-# Повторить семплы в эпохе и проверить батч
+from keras_utils import SegDataLoader
+
 loader = SegDataLoader(
     'dataset/train',
     num_classes=4,
@@ -49,7 +55,7 @@ loader = SegDataLoader(
 loader.show()
 ```
 
-## 🗂️ Датасет
+## 🗃️ Датасет
 
 ### Структура датасета
 
@@ -64,27 +70,13 @@ dataset/train/
 ```
 
 Файлы в `inp` и `out` сортируются по имени и сопоставляются по позиции.
-Загрузчик проверяет, что имена без расширения совпадают (регистр не важен),
-но расширения могут различаться. Число файлов не проверяется: лишний файл
-сдвигает пары и вызывает `assert`, а лишний файл в `inp` в конце списка
-приводит к `IndexError`; замыкающий лишний файл в `out` может остаться
-незамеченным. Нумерация с ведущими нулями (`00000001.png`) сохраняет числовой
-порядок при лексикографической сортировке.
+Совпадение имён без расширения не проверяется: при расхождении пары
+перепутаются. Если файлов в `inp` больше, чем в `out`, чтение последнего
+лишнего закончится `IndexError`; лишние файлы в `out` в конце игнорируются.
+Нумерация с ведущими нулями (`00000001.png`) сохраняет числовой порядок при
+лексикографической сортировке.
 
 ### Загрузить датасет
-
-```python
-from keras_utils import SegDataLoader
-
-train_loader = SegDataLoader(
-    'dataset/train',
-    num_classes=4,
-    batch_size=8,
-    shuffle=True,
-)
-
-model.fit(train_loader, epochs=20)
-```
 
 `num_classes` — число каналов one-hot, включая фон. Маска читается как
 одноканальная и должна содержать целые индексы `0..num_classes-1`; значение
@@ -118,19 +110,14 @@ num_classes = int(max_label) + 1
 
 ### Проверить батч
 
-```python
-loader.show()
-```
-
-Метод берёт случайный батч и рисует пары «изображение — маска» через
-`matplotlib`.
+`show()` берёт случайный батч и рисует пары «изображение — маска» через
+`matplotlib`. Пример вызова есть в разделе [«Примеры»](#-примеры).
 
 ## 🎯 Лосс
 
-### Выбрать лосс
-
 - `num_classes` задан → one-hot маска → `categorical_crossentropy`;
-- `num_classes` не задан → маска `0/255` после деления на 255 → `binary_crossentropy`.
+- `num_classes` не задан → маска `0/255` после деления на 255 →
+  `binary_crossentropy`.
 
 Для двух классов (фон и объект) проще бинарный режим: не задавайте
 `num_classes`, используйте маску `0/255` и модель с `out_filters=1`.
@@ -140,24 +127,6 @@ loader.show()
 [«Модели»](models.md), метрики и колбеки — в [«Обучение»](training.md).
 
 ## 🎲 Аугментация
-
-```python
-import albumentations as A
-
-from keras_utils import SegDataLoader
-
-transforms = A.Compose([
-    A.HorizontalFlip(p=0.5),
-    A.RandomCrop(512, 512),
-])
-
-loader = SegDataLoader(
-    'dataset/train',
-    num_classes=4,
-    transforms=transforms,
-    batch_size=8,
-)
-```
 
 Преобразователь вызывается как `transforms(image=inp, mask=out)` и должен
 вернуть объект с методом `.values()`, где первые два значения — изображение и
@@ -179,26 +148,15 @@ one-hot по `num_classes`, ресайзит маску `nearest` и не под
 
 ## ➕ Эпоха
 
-### Увеличить эпоху
-
-```python
-loader = SegDataLoader(
-    'dataset/train',
-    num_classes=4,
-    batch_size=8,
-    epoch_multiplier=3,
-)
-```
-
-Каждая эпоха повторяет семплы три раза в перемешанном порядке. Полезно для
-маленьких датасетов.
+Параметр `epoch_multiplier` повторяет семплы несколько раз за эпоху; при
+`shuffle=True` порядок перемешивается. Это полезно для маленьких датасетов.
+Пример есть в разделе [«Примеры»](#-примеры).
 
 ## ⚠️ Ограничения
 
 - Папки `inp` и `out` обязательны; при их отсутствии будет `FileNotFoundError`.
-- Файлы сопоставляются по порядку сортировки; имена без расширения должны
-  совпадать. Лишний файл сдвигает пары (`assert`) или даёт `IndexError`, если
-  он в `inp` в конце списка.
+- Имена файлов не проверяются: пары берутся по позиции после сортировки.
+  Лишний файл в `inp` даёт `IndexError`, лишний файл в `out` игнорируется.
 - Маска читается как одноканальная. Цветная маска потеряет каналы.
 - Значения маски должны укладываться в `0..num_classes-1`; `255` в
   многоклассовом режиме приведёт к `IndexError`.

@@ -6,8 +6,9 @@
 
 ## 📦 Один файл — одна единица зависимостей
 
-Модули лежат плоско: `utils.py`, `cvat.py`, `video_utils.py` и т.д. Если модулю
-нужен другой, он импортирует его по имени:
+Модули лежат плоско: [`utils.py`](modules/utils/README.md),
+[`cvat.py`](modules/cvat/README.md), [`video_utils.py`](modules/video_utils.md)
+и т.д. Если модулю нужен другой, он импортирует его по имени:
 
 ```python
 from utils import mpmap
@@ -32,19 +33,24 @@ from utils import mpmap
   обратная совместимость каждого модуля не являются самоцелью.
 - MIT-лицензия позволяет вырезать нужный код. Подмодуль даёт один источник
   правды для всех проектов, а не набор расходящихся копий.
-- Docker-образ — эталонное окружение, в котором работают все модули. Но он не
-  обязателен: для лёгких модулей достаточно поставить их импорты.
+- [Docker-образ](docker.md) — эталонное окружение, в котором работают все
+  модули. Но он не обязателен: для лёгких модулей достаточно поставить их
+  импорты.
 
 ## 💡 Почему нет requirements.txt
 
 Единого списка зависимостей нет, потому что модули решают разные задачи и
-тянут разные стеки. `utils.py` требует NumPy, OpenCV, PyYAML, Matplotlib,
-IPython и `tqdm`; `pt_utils.py` — PyTorch; `cvat_srv.py` — CVAT SDK;
-`keras_utils.py` — TensorFlow. Ставить всё сразу бессмысленно.
+тянут разные стеки. [`utils.py`](modules/utils/README.md) требует NumPy,
+OpenCV, PyYAML, Matplotlib, IPython и `tqdm`;
+[`pt_utils.py`](modules/pt_utils.md) — PyTorch;
+[`cvat_srv.py`](modules/cvat_srv/README.md) — CVAT SDK;
+[`keras_utils.py`](modules/keras_utils/README.md) — TensorFlow. Ставить всё
+сразу бессмысленно.
 
-Зависимости модуля — это его импорты. Если нужен только `cv_utils`, ставьте
-`numpy`, `opencv-python`, `matplotlib`, `IPython`, `Pillow`, `tqdm`, а также
-`utils.py` с его `PyYAML`. Если нужен весь стек — используйте Docker-образ.
+Зависимости модуля — это его импорты. Если нужен только
+[`cv_utils.py`](modules/cv_utils.md), ставьте `numpy`, `opencv-python`,
+`matplotlib`, `IPython`, `Pillow`, `tqdm`, а также `utils.py` с его `PyYAML`.
+Если нужен весь стек — используйте Docker-образ.
 
 ## 💡 Почему документация и комментарии на русском
 

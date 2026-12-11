@@ -18,7 +18,11 @@ named = NamingLayer('features')(inp)
 from keras_utils import layers, res_block
 
 inp = layers.Input((64, 64, 64))
-out = res_block(inp, lambda x: layers.Conv2D(64, 3, padding='same')(x))
+
+def conv(x):
+    return layers.Conv2D(64, 3, padding='same')(x)
+
+out = res_block(inp, conv)
 ```
 
 ```python
@@ -34,7 +38,7 @@ resized = Resizing2DLike(skip)(deep)
 # Подключить вход модели к чужой предобработке
 from keras_utils import InputModel
 
-img_input, inputs = InputModel(input_shape=(512, 512, 3))
+img_input, inputs = InputModel(None, input_shape=(512, 512, 3))
 ```
 
 ## 🧱 Слои
@@ -52,7 +56,7 @@ print(model.get_layer('features'))
 ```
 
 `NamingLayer` — `Lambda`-слой без вычислений. Имя пригодится для поиска узла
-в графе через `get_model_elements`.
+в графе через [`get_model_elements`](models.md#-поиск-слоёв).
 
 ### Глобальный пулинг с bottleneck
 
@@ -73,15 +77,9 @@ out = global_pool_2D_with_bottleneck(
 
 ### Res-блок
 
-```python
-from keras_utils import layers, res_block
-
-inp = layers.Input((64, 64, 64))
-out = res_block(inp, lambda x: layers.Conv2D(64, 3, padding='same')(x))
-```
-
 `res_block` складывает вход и результат переданной функции. Число каналов и
-размер должны совпадать, иначе `Add` бросит ошибку.
+размер должны совпадать, иначе `Add` бросит ошибку. Пример есть в разделе
+[«Примеры»](#-примеры).
 
 ### Пирамидальный пулинг
 
@@ -110,22 +108,15 @@ inp = layers.Input((64, 64, 256))
 out = global_pool_conv2D(inp, mode='both', filters=512)
 ```
 
-Функция строит вектор из `GlobalAvgPool` и `GlobalMaxPool`, прогоняет его
-через `Conv2D + BN + ReLU` и растягивает обратно до размера входа.
+Функция строит вектор из глобальных пулингов, выбранных через `mode`,
+прогоняет его через `Conv2D + BN + ReLU` и растягивает обратно до размера
+входа.
 
 ### Масштабировать под образец
 
-```python
-from keras_utils import Resizing2DLike, layers
-
-skip = layers.Input((128, 128, 64))
-deep = layers.Input((32, 32, 256))
-
-resized = Resizing2DLike(skip)(deep)
-```
-
 Слой приводит пространственные размеры `deep` к размерам `skip`, не меняя
-число каналов. Требует полностью определённых размеров у образца.
+число каналов. Требует полностью определённых размеров у образца. Пример есть
+в разделе [«Примеры»](#-примеры).
 
 ### Узел фрактальной U-Net
 
@@ -133,7 +124,7 @@ resized = Resizing2DLike(skip)(deep)
 from keras_utils import fractal_unet_node, layers
 
 skip = layers.Input((64, 64, 32))
-down = layers.Input((16, 16, 64))
+down = layers.Input((32, 32, 64))
 
 out, new_skip = fractal_unet_node(
     skip_connection=skip,
@@ -151,18 +142,10 @@ out, new_skip = fractal_unet_node(
 
 ### Универсальный вход
 
-```python
-from keras_utils import InputModel
-
-img_input, inputs = InputModel(
-    input_tensor=None,
-    input_shape=(512, 512, 3),
-    input_batch_size=None,
-)
-```
-
 Если `input_tensor` задан, функция возвращает его и исходный вход графа —
-удобно, когда модель встраивается в чужую предобработку.
+удобно, когда модель встраивается в чужую предобработку. Если передан `None`,
+создаётся новый вход с размером `input_shape`. Пример есть в разделе
+[«Примеры»](#-примеры).
 
 ## ⚠️ Ограничения
 
@@ -175,3 +158,5 @@ img_input, inputs = InputModel(
 - `fractal_unet_node` не проверяет согласованность размеров входов.
 - `global_pool_conv2D` при `filters=0` возвращает `None`; вызывающий код
   должен это учитывать.
+- У `InputModel` первый аргумент `input_tensor` обязателен: вызов только с
+  `input_shape=` даёт `TypeError`. Передайте `None`, чтобы создать новый вход.

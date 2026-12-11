@@ -6,37 +6,21 @@
 ## 🚀 Примеры
 
 ```python
-from utils import rim2arabic
+from utils import a2hw
 
-# Прочитать римское число
-print(rim2arabic('XIV'))  # 14
+# Получить размер кадра из одного числа
+height, width = a2hw(512)
+print(height, width)  # 512 512
 ```
 
 ```python
-from utils import invert_index_vector, reorder_lists
+from utils import CircleInd, reorder_lists
 
-# Построить обратную перестановку и переставить списки
-order = [1, 3, 0, 2]
-print(invert_index_vector(order))  # [2, 0, 3, 1]
+# Переставить списки и пройти по ним по кругу
+order = [2, 0, 1]
 names, scores = reorder_lists(order, ['car', 'person', 'bike'], [0.9, 0.6, 0.8])
-```
-
-```python
-from utils import CircleInd
-
-# Пройти по кругу и замкнуться на границе
-index = CircleInd(circle=4, ind=0)
-print(index.inc())  # 1
-```
-
-```python
-import random
-from utils import InternalRandomSeed
-
-# Зафиксировать random внутри блока
-seed = InternalRandomSeed(start_seed=42)
-with seed:
-    print(random.choice(['red', 'green', 'blue']))
+index = CircleInd(circle=len(names))
+print(names[index.inc()], scores[int(index)])  # car 0.9
 ```
 
 ## 🔢 Числа и коллекции
@@ -46,7 +30,7 @@ with seed:
 ```python
 from utils import rim2arabic
 
-print(rim2arabic('XIV'))  # 14
+print(rim2arabic('XIV'))      # 14
 print(rim2arabic('MCMXCIV'))  # 1994
 ```
 
@@ -58,12 +42,14 @@ print(rim2arabic('MCMXCIV'))  # 1994
 ```python
 from utils import invert_index_vector, reorder_lists
 
-order = [1, 3, 0, 2]          # новая позиция каждого элемента
-print(invert_index_vector(order))  # [2, 0, 3, 1]
+order = [2, 0, 1]  # третий, первый, второй
+print(invert_index_vector(order))  # [1, 2, 0]
 
 names = ['car', 'person', 'bike']
 scores = [0.9, 0.6, 0.8]
 names, scores = reorder_lists(order, names, scores)
+# names  == ['bike', 'car', 'person']
+# scores == [0.8, 0.9, 0.6]
 ```
 
 `invert_index_vector` строит обратную перестановку. Если индексы не
@@ -96,8 +82,8 @@ print(index.dec())  # 0
 print(index.dec())  # 3
 ```
 
-`CircleInd` замыкается на границах и приводится к `int` — удобно для выбора
-цвета или кадра по кругу.
+`CircleInd` замыкается на границах и преобразуется в `int` через
+`int(index)` — удобно для выбора цвета или кадра по кругу.
 
 ### Воспроизводимость случайных чисел
 
@@ -107,29 +93,48 @@ from utils import InternalRandomSeed
 
 seed = InternalRandomSeed(start_seed=42)
 
+
 @seed
 def random_color():
     return random.choice(['red', 'green', 'blue'])
 
-print(random_color())  # всегда одинаково при одном start_seed
+
+print(random_color())  # при одном start_seed результат воспроизводим
 print(random.randint(0, 100))  # внешний генератор не сбит
 ```
 
 `InternalRandomSeed` работает и как декоратор, и как контекстный менеджер.
 Внутри блока используется собственное состояние `random`, внешнее остаётся
-нетронутым.
+нетронутым. Повторный вызов продолжает внутреннюю последовательность, а не
+возвращает то же значение; `reset()` возвращает её к `start_seed`.
 
 ### Привести значение к паре
 
 ```python
 from utils import a2hw
 
-print(a2hw(5))        # (5, 5)
-print(a2hw([1, 2]))   # (1, 2)
+print(a2hw(5))                        # (5, 5)
+print(a2hw([1, 2]))                   # [1, 2]
+print(a2hw([1, 2, 3], drop_tail=True))  # [1, 2]
 ```
 
-`a2hw` дублирует одиночное значение и пропускает готовую пару. Полезен в
-функциях, где ширина и высота могут быть заданы одним числом.
+`a2hw` дублирует одиночное значение, готовую пару возвращает как есть, а с
+`drop_tail=True` обрезает длинную последовательность до двух элементов.
+Полезен в функциях, где ширина и высота могут быть заданы одним числом.
+
+### Проверка числовых типов
+
+```python
+import numpy as np
+from utils import isfloat, isint
+
+print(isint(3), isint(np.zeros(3, dtype=np.int16)))  # True True
+print(isint(3.0), isfloat(np.float32(0.5)))          # False True
+```
+
+`isint` и `isfloat` распознают Python-числа, NumPy-скаляры, массивы и
+`np.dtype`, но не приводят значение к другому типу. `bool` считается целым,
+потому что наследуется от `int`.
 
 ## ⚠️ Ограничения
 
@@ -137,4 +142,7 @@ print(a2hw([1, 2]))   # (1, 2)
   `M, D, C, L, X, V, I`.
 - `InternalRandomSeed` управляет только `random` из стандартной библиотеки, а
   не генераторами NumPy или PyTorch.
-- `CircleInd` не поддерживает шаг больше единицы.
+- `CircleInd` не поддерживает шаг больше единицы и не реализует `__index__`:
+  для индексации списка нужно явное `int(index)`.
+- `flatten_list` разворачивает только списки, а не кортежи и другие
+  итерируемые объекты.

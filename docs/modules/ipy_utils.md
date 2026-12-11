@@ -3,19 +3,13 @@
 Ссылки на файлы, виджеты и интерактивная сегментация прямо в ноутбуке.
 
 **Зависимости:** `ipywidgets`, `numpy`, `matplotlib`, `mpl-point-clicker`,
-`mpl-interactions`, `IPython`, `cv_utils.py`, `cvat.py`, `utils.py`.
+`mpl-interactions`, `IPython`, [`cv_utils.py`](cv_utils.md),
+[`cvat.py`](cvat/README.md), [`utils.py`](utils/README.md).
 
 ## 🚀 Примеры
 
 ```python
-# Дать ссылку на скачивание файла
-from ipy_utils import path2link
-
-path2link('results/preview.mp4', 'Скачать превью')
-```
-
-```python
-# Показать видео в ноутбуке
+# Показать видео из папки проекта
 from ipy_utils import show_video
 
 show_video('results/preview.mp4', size=(480, 854))
@@ -31,61 +25,96 @@ print(fit_segments.value.val)
 ```
 
 ```python
-# Запустить интерактивную сегментацию
+# Открыть интерактивную сегментацию по изображению
+import numpy as np
 from ipy_utils import IPYInteractiveSegmentation
 
-viewer = IPYInteractiveSegmentation(**sam2.init_ipis_kwargs())
+image = np.zeros((240, 320, 3), dtype=np.uint8)
+image[40:200, 60:260] = (80, 160, 255)
+viewer = IPYInteractiveSegmentation(img=image)
 ```
 
-## 🔗 Ссылки и вывод
-
-### Дать ссылку на файл
-
 ```python
+# Дать ссылку на скачивание файла
+from pathlib import Path
 from ipy_utils import path2link
 
-path2link('results/preview.mp4', 'Скачать превью')
+preview = Path('preview.txt')
+preview.write_text('готово', encoding='utf-8')
+path2link(preview, 'Скачать превью')
 ```
 
-В JupyterLab появится ссылка на скачивание. Без второго аргумента текстом
-будет имя файла.
-
-### Объединить вывод ячеек
-
-```python
-from ipy_utils import concat
-
-concat(output_1, output_2)
-```
+Примеры с видео требуют файла на сервере ноутбука. Интерактивной
+сегментации нужен JupyterLab с бэкендом `ipympl`.
 
 ## 👁️ Медиа
 
-### Показать видео
+`show_video(file, clear=True, size=None)` возвращает объект `Video` с
+`embed=False`: файл должен быть доступен процессу Jupyter. `size` задаёт
+`(высота, ширина)`, одно число — высоту; `None` оставляет исходный размер,
+неподдерживаемый формат вызывает `ValueError`. При `clear=True` (по
+умолчанию) предыдущий вывод ячейки очищается.
 
 ```python
 from ipy_utils import show_video
 
-show_video('results/preview.mp4', size=(480, 854))
+show_video('results/preview.mp4', clear=False, size=480)
 ```
 
-`size` — высота и ширина в пикселях; можно передать одно число (высота) или
-`None`, чтобы оставить исходный размер.
+## 🖌️ Интерактивная сегментация
+
+`IPYInteractiveSegmentation(img=None, points2masks=None,
+init_msk_points=[], init_box_points=[], init_pos_points=[],
+init_neg_points=[])` рисует виджет поверх изображения. Если передать `img`,
+конструктор сразу вызывает `show(img)`; иначе вызовите `show(img)` сами.
+
+`points2masks(msk_points, box_points, pos_points, neg_points)` получает
+подсказки как массивы NumPy и возвращает список масок. Метод вызывается при
+каждом изменении, и маски сразу рисуются поверх изображения. Начальные
+подсказки можно передать через `init_*`; после первого показа они
+очищаются. `clear()` сбрасывает все подсказки.
+
+```python
+from ipy_utils import IPYInteractiveSegmentation
+from sam2al import SAM2
+
+sam2 = SAM2('sam2.1_hiera_tiny.pt')  # нужны веса модели
+sam2.load_video('data/video.mp4')    # нужен видеофайл
+sam2.go_to(frame=120, obj_id='new', label='person')
+viewer = IPYInteractiveSegmentation(**sam2.init_ipis_kwargs())
+```
+
+`sam2` — модель из [sam2al](sam2al.md). `init_ipis_kwargs()` передаёт
+текущий кадр, уже поставленные подсказки и метод `points2masks`; конструктор
+сразу рисует виджет, потому что `img` входит в словарь. Примеру нужны
+видеофайл и веса SAM 2; без них запускайте виджет с обычным изображением,
+как в разделе примеров.
 
 ## 🎛️ Виджеты
 
-### Чекбокс и кнопка
+### Чекбокс
+
+`IPYCheckbox(value=False, description=' ', setter=None)` показывает чекбокс.
+Без своего `setter` значение хранится в `IPYCheckbox.value` — объекте
+`Bool` с полем `val`; его можно читать в другой ячейке. Если передан
+`setter`, колбек получает новое значение, а `IPYCheckbox.value` не
+создаётся. `Bool` поддерживает `setter`/`getter` и приведение к `bool`.
 
 ```python
-from ipy_utils import IPYCheckbox, IPYButton
+from ipy_utils import IPYCheckbox
 
-fit_segments = IPYCheckbox(description='Подгонять контуры')
+def on_fit(checked):
+    print(f'Подгонка контуров: {checked}')
+
+fit_segments = IPYCheckbox(description='Подгонять контуры', setter=on_fit)
 fit_segments.show()
-
-print(fit_segments.value.val)
 ```
 
-`IPYCheckbox.value` — объект `Bool`, который обновляется при клике. В другой
-ячейке читайте `fit_segments.value.val`.
+### Кнопка
+
+`IPYButton(description=' ', action=None, use_cls=True)` вызывает `action` по
+нажатию. При `use_cls=True` вывод ячейки очищается перед вызовом; передайте
+`False`, чтобы сохранить предыдущий вывод.
 
 ```python
 from ipy_utils import IPYButton
@@ -97,41 +126,56 @@ button = IPYButton('Построить превью', action=run_preview)
 button.show()
 ```
 
-По умолчанию кнопка очищает вывод ячейки перед вызовом действия.
-
 ### Радиокнопки
+
+`IPYRadioButtons(options, description=' ', setter=None)` выводит список
+вариантов. С `setter` выбранное значение сразу передаётся в колбек.
 
 ```python
 from ipy_utils import IPYRadioButtons
 
-mode = IPYRadioButtons(['preannotation', 'preview'], description='Режим')
+def select_mode(mode):
+    print(f'Выбран режим: {mode}')
+
+mode = IPYRadioButtons(
+    ['preannotation', 'preview'],
+    description='Режим',
+    setter=select_mode,
+)
 mode.show()
 ```
 
-С колбеком выбранное значение сразу передаётся в `setter`.
+## 🔗 Ссылки и вывод
 
-### Интерактивная сегментация
+`path2link(path, link_file_name=None)` проверяет существование файла и
+возвращает HTML-ссылку вида `/files/<абсолютный путь>`. Без второго
+аргумента текстом ссылки становится имя файла. Ссылка рассчитана на
+JupyterLab; отсутствующий файл даёт `FileNotFoundError`.
+
+`concat(*cell_outs, sep='border-top: 1px solid #ccc; margin: 8px 0;')`
+объединяет элементы вывода в один HTML-блок и вставляет между ними
+разделитель. `sep=None` отключает линию.
 
 ```python
-from ipy_utils import IPYInteractiveSegmentation
+from IPython.display import HTML
+from ipy_utils import concat
 
-sam2.go_to(frame=120, obj_id='new', label='person')
-viewer = IPYInteractiveSegmentation(**sam2.init_ipis_kwargs())
+concat(HTML('<b>Кадр 1</b>'), HTML('<b>Кадр 2</b>'))
 ```
 
-Здесь `sam2` — загруженная модель из [sam2al](sam2al.md).
-`init_ipis_kwargs()` передаёт текущий кадр `SAM2`, уже поставленные подсказки и
-метод `points2masks`; конструктор сразу рисует виджет. В окне можно ставить
-точки маски, рамки и положительные/отрицательные подсказки. `points2masks`
-вызывается при каждом изменении и возвращает список масок, которые тут же
-рисуются поверх изображения.
+`cls()` очищает вывод текущей ячейки через `clear_output(wait=True)`.
 
 ## ⚠️ Ограничения
 
-- Модуль рассчитан на JupyterLab: `path2link` строит ссылку вида `/files/...`.
+- `path2link` строит ссылку вида `/files/...` и рассчитан на JupyterLab;
+  отсутствующий файл даёт `FileNotFoundError`.
 - `IPYInteractiveSegmentation` требует `ipympl` и интерактивный бэкенд
   `matplotlib`; в обычном скрипте виджет не появится.
-- `show_video` читает файл с сервера, где запущен ноутбук; путь должен быть
-  доступен этому процессу.
-- `IPYCheckbox` хранит значение в обёртке `Bool`; не сравнивайте сам виджет с
-  `True`.
+- `points2masks` вызывается синхронно при каждом изменении; тяжёлая модель
+  замедляет работу виджета.
+- `show_video` не копирует файл: путь должен быть доступен процессу
+  Jupyter.
+- `IPYCheckbox` хранит значение в обёртке `Bool`; при своём `setter` поля
+  `value` нет. Не сравнивайте сам виджет с `True`.
+- `concat` возвращает HTML-объект; чтобы показать его после присваивания,
+  вызовите `display(...)`.

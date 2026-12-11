@@ -39,7 +39,8 @@ Grounding DINO; в образе `PreAnnotation` также заранее ска
 - Grounding DINO + BoxMOT — открытая детекция по текстовым запросам, медленнее
   ([gdinoal](modules/gdinoal.md), [boxmot_utils](modules/boxmot_utils.md)).
 
-Типовой поток:
+Типовой поток. Для примера нужны видео `project/people.mp4`, веса YOLO
+и GPU (или CPU):
 
 ```python
 from cvat import (
@@ -71,7 +72,7 @@ tasks = tasks_auto_annottation(
 [`CVATSRV`](modules/cvat_srv/README.md). Функции работы с задачами описаны в
 [cvat](modules/cvat/README.md).
 
-## 🎭 Segmentation.ipynb
+## 🖌️ Segmentation.ipynb
 
 Интерактивная сегментация видео через SAM 2. Модель и методы описаны в
 [sam2al](modules/sam2al.md), виджет подсказок — в
@@ -82,11 +83,6 @@ from sam2al import SAM2
 
 sam2 = SAM2(half=False)
 sam2.load_video('project/people.mp4', offload_video_to_cpu=True)
-```
-
-Подсказки ставятся виджетом `IPYInteractiveSegmentation` или вручную:
-
-```python
 sam2.go_to(frame=120, obj_id='new', label='person')
 sam2.points2masks(
     msk_points=[],
@@ -96,10 +92,13 @@ sam2.points2masks(
 )
 ```
 
+Для примера нужны GPU, веса SAM 2 и файл `project/people.mp4`. Подсказки
+ставятся виджетом `IPYInteractiveSegmentation` или вручную, как выше.
+
 ### SAM 2 → CVAT
 
 1. Создайте проект CVAT и все нужные метки заранее, например
-   `srv.new('Project 1', ['person', 'car'])`, где `srv` — подключение
+   `project = srv.new('Project 1', ['person', 'car'])`, где `srv` — подключение
    [`CVATSRV`](modules/cvat_srv/README.md).
 2. Поставьте подсказки на опорных кадрах.
 3. Соберите подзадачу:
@@ -121,7 +120,8 @@ sam2.points2masks(
 Сегментация через SAM 3 с текстовыми запросами. Ноутбук использует
 `SAM3VideoSemanticPredictor` из Ultralytics и обёртку
 [`UltralyticsModel`](modules/ul_utils.md); особенности SAM 3 описаны в
-[sam3al](modules/sam3al.md):
+[sam3al](modules/sam3al.md). Для примера нужны GPU, веса SAM 3 и видео
+`project/people.mp4`:
 
 ```python
 from ultralytics.models.sam import SAM3VideoSemanticPredictor

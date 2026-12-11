@@ -12,24 +12,21 @@
 ## 🚀 Примеры
 
 ```python
-# Загрузить видео и поставить подсказки
+# Загрузить видео и создать объект
 from sam2al import SAM2
 
-sam2 = SAM2(half=False)
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
 sam2.load_video('data/video.mp4', prompts_file='prompts/Project 1.tsv')
 sam2.go_to(frame=120, obj_id='new', label='car')
-sam2.points2masks(box_points=[[100, 200, 300, 400]])
 ```
 
 ```python
-# Собрать разметку и выгрузить её в CVAT
+# Собрать CVAT-подзадачу по видео
+from sam2al import SAM2
+
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+sam2.load_video('data/video.mp4')
 df, file, true_frames = sam2.build_subtask(fit_segments=True)
-url = sam2.export2cvat(project, fit_segments=True)
-```
-
-```python
-# Сохранить разметку в XML
-sam2.save2cvat_xml('results/annotation.xml', fit_segments=True)
 ```
 
 ## ⚙️ Модель и видео
@@ -46,20 +43,30 @@ pip install sam2 decord modelscope
 `modelscope` нужен только для автоматической загрузки весов. Без него
 подготовьте файл модели заранее.
 
+Имя файла из списка поддерживаемых моделей ищется в `~/models` и при
+отсутствии скачивается через ModelScope:
+
 ```python
 from sam2al import SAM2
 
-# Имя файла: ищется в ~/models, при отсутствии скачивается через ModelScope:
 sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+```
 
-# Готовый файл в другом месте:
+Готовый файл в другом месте используется напрямую:
+
+```python
+from sam2al import SAM2
+
 sam2 = SAM2(model_path='/data/models/sam2.1_hiera_large.pt')
 ```
 
 Поддерживаются `sam2.1_hiera_tiny.pt`, `small`, `base_plus` и `large`.
 `config='auto'` подбирает YAML по имени модели, `device='auto'` — доступное
-устройство. Для файла с другим именем укажите `config` явно. `half=True`
-включает `bfloat16` и ускоряет работу на подходящей GPU.
+устройство. Для `sam2.1_hq_hiera_large.pt` автоматическое скачивание не
+настроено, но готовый файл работает с `config='auto'`. Для файла с другим
+именем укажите `config` явно: при `config='auto'` неизвестное имя даёт
+`KeyError`. `half=True` включает `bfloat16` и ускоряет работу на подходящей
+GPU.
 
 ### Загрузить видео
 
@@ -85,52 +92,55 @@ sam2.load_video(
 ### Поставить подсказки
 
 ```python
-# Новый объект в середине видео:
-sam2.go_to(frame=120, obj_id='new', label='car')
+import numpy as np
 
-# Маска-подсказка, рамка и точки включения/исключения:
+from sam2al import SAM2
+
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+sam2.load_video('data/video.mp4')
+sam2.go_to(frame=120, obj_id='new', label='car')
 sam2.points2masks(
-    msk_points=[],
-    box_points=[[100, 200, 300, 400]],
-    pos_points=[[150, 250]],
-    neg_points=[],
+    msk_points=np.zeros((0, 2)),
+    box_points=np.array([[100, 200, 300, 400]]),
+    pos_points=np.array([[150, 250]]),
+    neg_points=np.array([[170, 270]]),
 )
 ```
 
 `points2masks` вызывается из [`IPYInteractiveSegmentation`](ipy_utils.md) при
-кликах. Вручную её удобнее использовать для сценариев без виджета. Форматы:
+кликах. Вручную её удобнее использовать для сценариев без виджета. Аргументы
+должны быть numpy-массивами, а не списками: внутри вызывается `.flatten()`.
 
-- `msk_points` — контур `[[x, y], ...]`, который заливается в маску;
-- `box_points` — один прямоугольник `[[x0, y0, x1, y1]]`;
-- `pos_points`, `neg_points` — списки точек `[[x, y], ...]` включения и
-  исключения.
+- `msk_points` — контур `(N, 2)`, который заливается в маску;
+- `box_points` — один прямоугольник `(1, 4)` или две точки `(2, 2)`;
+- `pos_points`, `neg_points` — точки `(N, 2)` включения и исключения.
 
-Пустой список означает, что подсказка этого типа не используется. Координаты —
-в пикселях исходного кадра.
-
-### Перейти к объекту
-
-```python
-sam2.go_to(frame=0, obj_id=0)       # конкретный объект
-sam2.go_to(obj_id='last')           # последний созданный
-sam2.set_label('person')            # сменить метку текущего объекта
-```
-
-`obj_id` — номер трека, а не индекс в датафрейме.
+Пустой массив означает, что подсказка этого типа не используется. Если задан
+`msk_points`, SAM2 использует маску и игнорирует остальные подсказки в этом
+вызове. Координаты — в пикселях исходного кадра. `go_to(obj_id='last')`
+выбирает последний трек. `set_label` меняет текущее значение метки: оно
+применится к треку при следующем `points2masks`, но само по себе сохранённые
+строки не переименовывает.
 
 ## 🧱 Разметка
 
 ### Собрать разметку
 
 ```python
-df, file, true_frames = sam2.build_subtask(fit_segments=True)
+from sam2al import SAM2
+
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+sam2.load_video('data/video.mp4')
+df, file, true_frames = sam2.build_subtask(fit_segments=False)
 ```
 
 `fit_segments=True` подгоняет контуры соседних объектов встык и убирает
-наложения; используется [`fit_segments_in_df`](seg.md). Результат кешируется
-только в этом режиме: ключ — хеш подсказок. Если подсказки, метки или группы
-не менялись, повторный вызов не запускает трекинг. `fit_segments=False` кеш не
-использует и собирает контуры без подгонки.
+наложения; используется [`fit_segments_in_df`](seg.md). Готовый общий
+датафрейм кешируется только в этом режиме: ключ — хеш подсказок. Если
+подсказки, метки или группы не менялись, повторный вызов не запускает
+трекинг. При `fit_segments=False` общий кеш не используется, но кеш отдельных
+треков в `build_obj_df` продолжает работать; контуры собираются без подгонки
+через `task_fuse_multipoly`.
 
 `export2cvat` вызывает `build_subtask` сам, поэтому отдельный вызов нужен,
 только если вы хотите проверить или сохранить датафрейм до экспорта.
@@ -142,24 +152,26 @@ df, file, true_frames = sam2.build_subtask(fit_segments=True)
 ### Превью
 
 ```python
+from sam2al import SAM2
+
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+sam2.load_video('data/video.mp4')
 sam2.render_preview('results/Project 1 preview.mp4', fps=3)
 ```
 
-Или получить кадры генератором:
-
-```python
-for frame in sam2.gen_preview():
-    ...
-```
+`render_preview` собирает видео из кадров с разметкой. Параметр `fps` задаёт
+частоту кадров в готовом файле.
 
 ### Выгрузить в CVAT
 
 ```python
 from cvat_srv import CVATSRV
+from sam2al import SAM2
+
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+sam2.load_video('data/video.mp4')
 
 srv = CVATSRV(host='http://localhost:8080', username='admin', password='admin')
-
-# Проект должен существовать; создаём его при первом запуске:
 if 'Project 1' not in srv:
     srv.new('Project 1', labels=['person', 'car'])
 project = srv['Project 1']
@@ -170,9 +182,9 @@ print(url)
 
 `export2cvat` не создаёт проект и не добавляет в него метки. Проект должен уже
 содержать все метки, которые встречаются в подсказках; иначе CVAT отклонит
-создание задачи. Строковые метки создаются с типом `any`, который принимает
-полигоны; если проект использует ограниченный тип, разрешите `polygon`
-([метки](cvat/labels.md)).
+создание задачи. При создании проекта через `srv.new(..., labels=[...])`
+строковые метки получают тип `any`, который принимает полигоны; если проект
+использует ограниченный тип, разрешите `polygon` ([метки](cvat/labels.md)).
 
 Имя задачи строится как `<имя проекта>_<имя видео без расширения>`. Для
 проекта `Project 1` и видео `people.mp4` получится `Project 1_people`. Если
@@ -184,12 +196,17 @@ job; у задачи может быть несколько job, остальн�
 Если нужно добавить разметку к существующей задаче, а не заменить её,
 сложите старый и новый датафреймы через `concat_dfs(..., smart=True)` и
 отправьте XML через `task.set_annotations` — так поступает
-`Segmentation.ipynb`. Серверные объекты описаны в [cvat_srv](cvat_srv/README.md),
-готовый сценарий — в [предразметке](../preannotation.md).
+`Segmentation.ipynb`. Серверные объекты описаны в
+[cvat_srv](cvat_srv/README.md), готовый сценарий — в
+[предразметке](../preannotation.md).
 
 ### Сохранить XML
 
 ```python
+from sam2al import SAM2
+
+sam2 = SAM2(model_path='sam2.1_hiera_large.pt', half=False)
+sam2.load_video('data/video.mp4')
 sam2.save2cvat_xml('results/annotation.xml', fit_segments=True)
 ```
 
@@ -207,6 +224,9 @@ XML можно импортировать в CVAT как разметку зад
 - Подсказки хранятся в TSV и привязаны к длине видео. При замене видео файл
   подсказок нужно удалить или указать новый; родительская папка TSV должна
   существовать.
+- `points2masks` принимает только numpy-массивы; списки падают на
+  `.flatten()`. `set_label` сам по себе не переименовывает сохранённый трек:
+  новая метка применится при следующем `points2masks`.
 - Один объект должен иметь один `obj_id`; разные объекты с одинаковым номером
   смешаются в один трек.
 - `export2cvat` заменяет разметку одноимённой задачи целиком, а не добавляет

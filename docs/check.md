@@ -1,7 +1,8 @@
 # ✅ Проверка кода: check.sh
 
-Комбинированная проверка Python и инфраструктуры: `check-py.sh` и
-`check-infra.sh` подряд. Аргументы передаются обоим скриптам.
+Комбинированная проверка Python и инфраструктуры: [`check-py.sh`](check-py.md)
+и [`check-infra.sh`](check-infra.md) подряд. Аргументы передаются обоим
+скриптам.
 
 ## 🚀 Примеры
 
@@ -36,8 +37,9 @@
 
 Этапы идут последовательно: сначала Python, затем инфраструктура. Падение
 одного этапа не отменяет второй, но итоговый код будет `1`. Python-часть
-выполняет [check-py.sh](check-py.md) (pytest с покрытием, ruff, mypy),
-инфраструктурную — [check-infra.sh](check-infra.md) (Docker, shell и Markdown).
+выполняет [`check-py.sh`](check-py.md) (pytest с покрытием, ruff, mypy),
+инфраструктурную — [`check-infra.sh`](check-infra.md) (Docker, shell и
+Markdown).
 
 ## ⚠️ Ограничения
 

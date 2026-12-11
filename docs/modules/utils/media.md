@@ -3,39 +3,31 @@
 Бытовые операции с кадрами: прочитать нужный кадр, вписать в размер, собрать
 превью, наложить подпись или водяной знак.
 
+Примеры читают локальные `video.mp4` и папку `frames`; подставьте свои пути.
+
 ## 🚀 Примеры
 
 ```python
-from utils import ImReadBuffer
+from utils import ImReadBuffer, resize_with_pad
 
-# Прочитать кадр из видео и из папки изображений
+# Прочитать кадр и вписать его в квадрат с полями
 with ImReadBuffer() as frames:
-    first = frames('video.mp4', frame=0)
-    frame = frames('frames_dir', frame=5)
+    frame = frames('video.mp4', frame=0)
+
+preview = resize_with_pad(frame, (512, 512), padding_color=(0, 0, 0))
 ```
 
 ```python
-import cv2
-from utils import resize_with_pad
+from utils import get_video_info, img_dir2video
 
-# Вписать кадр в квадрат с полями
-img = cv2.imread('frame.jpg')
-square = resize_with_pad(img, (512, 512), padding_color=(0, 0, 0))
-```
-
-```python
-from utils import img_dir2video
-
-# Собрать видео из папки кадров
-img_dir2video('frames', video_file='preview.mp4', fps=5, desc='Сборка превью')
-```
-
-```python
-from utils import draw_contrast_text, overlap_with_alpha
-
-# Наложить подпись и водяной знак
-img = draw_contrast_text(img, 'Кадр 42\nПроверка')
-img = overlap_with_alpha(img, watermark_rgba)
+# Собрать превью из папки кадров и узнать число кадров
+img_dir2video(
+    'frames',
+    video_file='preview.avi',
+    fps=5,
+    intra_frame_compression_only=True,
+)
+print(get_video_info('preview.avi')['length'])
 ```
 
 ## 📖 Чтение
@@ -52,38 +44,82 @@ with ImReadBuffer() as frames:
     first = frames('video.mp4', frame=0)
     tenth = frames('video.mp4', frame=10)
     frame = frames('frames_dir', frame=5)  # папка с изображениями
+    frames('video.mp4', frame=10, save2file='frame_10.png')
 ```
 
-Кадры возвращаются в RGB. Для изображений `frame` — индекс в отсортированном
-списке файлов.
+Цветные кадры возвращаются в RGB, одноканальные не меняются. Для изображений
+`frame` — индекс в отсортированном списке файлов. `save2file` сохраняет
+прочитанный кадр; для изображений при совпадении расширений файл копируется
+без пересжатия.
 
 ## ↔️ Изображение
 
 ### Вписать изображение в размер
 
-`resize_with_pad` сохраняет пропорции и добавляет поля:
+`resize_with_pad` сохраняет пропорции и добавляет поля. Размер задаётся как
+`(высота, ширина)`:
 
 ```python
-import cv2
+import numpy as np
 from utils import resize_with_pad
 
-img = cv2.imread('frame.jpg')
-square = resize_with_pad(img, (512, 512), padding_color=(0, 0, 0))
+image = np.zeros((480, 640, 3), dtype=np.uint8)
+square = resize_with_pad(image, (512, 512), padding_color=(0, 0, 0))
 ```
 
 ### Обрезка полей и плёнка
 
 ```python
-from utils import autocrop, Img2Film
+import numpy as np
+from utils import Img2Film, autocrop
 
-cropped = autocrop(img)          # убирает однотонные края
-film = Img2Film()(cropped)       # обрамляет кадром фотоплёнки
+image = np.zeros((480, 640, 3), dtype=np.uint8)
+image[100:400, 100:500] = 255
+
+cropped = autocrop(image)     # убирает однотонные края
+film = Img2Film()(cropped)    # обрамляет кадром фотоплёнки
 ```
 
 `autocrop` сравнивает верхний и левый края с цветом левого верхнего пикселя,
 а нижний и правый — с цветом правого нижнего. Если изображение однотонное,
 функция возвращает `None`. `Img2Film` удобен для превью и демонстраций, но
 добавляет поля и меняет размер изображения.
+
+### Наложить маску на изображение
+
+```python
+import numpy as np
+from utils import draw_mask_on_image
+
+image = np.zeros((100, 160, 3), dtype=np.uint8)
+mask = np.zeros((100, 160), dtype=bool)
+mask[20:60, 30:90] = True
+
+overlay = draw_mask_on_image(mask, image, color=(0, 255, 0), alpha=0.4)
+```
+
+`draw_mask_on_image` принимает бинарную или числовую маску и необязательное
+изображение. Без изображения создаётся чёрное полотно, без цвета заливка
+становится белой для `uint8` или единичной для float. Если не задать ни
+изображение, ни цвет, функция вернёт копию маски (при `alpha=1`) либо
+масштабированную маску. Иначе маска нормализуется и накладывается через
+`overlap_with_alpha`; результат сохраняет тип изображения.
+
+### Цвета и палитры
+
+```python
+from utils import color_float_hsv_to_uint8_rgb, get_n_colors
+
+red = color_float_hsv_to_uint8_rgb(0.0)       # (255, 0, 0)
+cyan = color_float_hsv_to_uint8_rgb(0.5)      # (0, 255, 255)
+translucent = color_float_hsv_to_uint8_rgb(0.0, a=0.5)  # (255, 0, 0, 127)
+palette = get_n_colors(3)                     # три различных цвета
+```
+
+`color_float_hsv_to_uint8_rgb` принимает оттенок и насыщенность с яркостью в
+диапазоне `0..1`; параметр `a` добавляет альфа-канал. `get_n_colors`
+равномерно распределяет оттенки и возвращает список RGB-кортежей — удобно
+для раскраски классов или треков.
 
 ## 🧱 Видео
 
@@ -100,8 +136,10 @@ img_dir2video(
 )
 ```
 
-Функция сама масштабирует кадры разных размеров и по умолчанию пересжимает
-результат в H.264.
+Функция сортирует изображения, масштабирует кадры разных размеров с полями и
+по умолчанию пересжимает результат в H.264. Для пустой папки возвращает
+`None`, иначе — абсолютный путь к готовому файлу. `rm_after_add=True` удаляет
+исходные изображения после успешной записи.
 
 ### Параметры видео
 
@@ -112,20 +150,58 @@ info = get_video_info('video.mp4')
 print(info['width'], info['height'], info['length'], info['fps'])
 ```
 
-## 🏷️ Подписи
+`get_video_info` возвращает ширину, высоту, число кадров по заголовку
+контейнера и `fps`.
+
+## 🏷️ Текст и наложения
 
 ### Подписи и водяные знаки
 
 ```python
+import numpy as np
 from utils import draw_contrast_text, overlap_with_alpha
 
-img = draw_contrast_text(img, 'Кадр 42\nПроверка')
-img = overlap_with_alpha(img, watermark_rgba)
+image = np.zeros((100, 200, 3), dtype=np.uint8)
+watermark = np.zeros((100, 200, 4), dtype=np.uint8)
+watermark[..., 3] = 64
+
+image = draw_contrast_text(image, 'Кадр 42\nПроверка')
+image = overlap_with_alpha(image, watermark)
 ```
 
-`draw_contrast_text` рисует белый текст с тёмной обводкой в левом верхнем углу.
-`overlap_with_alpha` ждёт водяной знак с альфа-каналом (`RGBA` или `LA`),
-совпадающий с изображением по высоте и ширине.
+`draw_contrast_text` рисует белый текст с тёмной обводкой в левом верхнем углу
+и возвращает копию изображения. `overlap_with_alpha` ждёт водяной знак с
+альфа-каналом (`RGBA` или `LA`), совпадающий с изображением по высоте и
+ширине. Целочисленные изображения нормализуются, результат сохраняет исходный
+тип.
+
+### Текст по центру
+
+```python
+import numpy as np
+from utils import put_text_carefully
+
+image = np.zeros((120, 320, 3), dtype=np.uint8)
+image = put_text_carefully('Project 1', image, coordinates=(60, 160))
+```
+
+`text2img` растеризует строку в отдельное полутоновое изображение и по
+умолчанию сам подбирает размер. `put_text_carefully` вызывает его, вписывает
+текст в готовый кадр и сдвигает от краёв, если текст не помещается.
+
+## 🧾 Таблицы
+
+```python
+import pandas as pd
+from utils import df2img
+
+df = pd.DataFrame({'label': ['car', 'person'], 'score': [0.9, 0.8]})
+image = df2img(df, 'detections.png', title='Detections')
+```
+
+`df2img` рисует датафрейм через Matplotlib, сохраняет PNG и возвращает
+RGBA-массив в диапазоне `0..1`. Без `file` используется временный файл,
+который удаляется после чтения.
 
 ## ⚠️ Ограничения
 
@@ -135,3 +211,12 @@ img = overlap_with_alpha(img, watermark_rgba)
   отдельный экземпляр на процесс или поток.
 - `img_dir2video` вызывает `ffmpeg` для межкадрового сжатия; без `ffmpeg`
   используйте `intra_frame_compression_only=True` и расширение `.avi`.
+- `autocrop` возвращает `None` только для однотонной картинки или если
+  однотонные края смыкаются. Изображение без однотонных полей возвращается
+  целиком.
+- `overlap_with_alpha` требует совпадения размеров и наличия альфа-канала;
+  иначе выбрасывается `AssertionError`.
+- `put_text_carefully` корректно принимает готовое изображение; кортеж размера
+  вместо изображения приводит к `ValueError` (в коде используется `img[:2]`,
+  а не `img.shape[:2]`).
+- `df2img` требует `pandas` и Matplotlib.

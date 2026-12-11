@@ -3,7 +3,8 @@
 Инициализация TensorFlow, работа с несколькими GPU и готовые `tf.data`
 конвейеры для сегментационных датасетов.
 
-**Зависимости:** `tensorflow`, `alb_utils.py`, `utils.py`.
+**Зависимости:** `tensorflow`, [`alb_utils.py`](alb_utils.md),
+[`utils.py`](utils/README.md).
 
 ## 🚀 Примеры
 
@@ -16,11 +17,19 @@ TFInit(less_gpu_mem=True, log_level='ERROR')
 
 ```python
 # Собрать модель под все доступные GPU
+import tensorflow as tf
+
 from tf_utils import MultiGPU
 
 gpus = MultiGPU()
+print(gpus.num, gpus.multi, gpus.any)
+batch_size = gpus.batch_size_multiplier(8)
 with gpus.strategy.scope():
-    model = build_model()
+    model = tf.keras.Sequential([
+        tf.keras.layers.Input((4,)),
+        tf.keras.layers.Dense(1),
+    ])
+print(batch_size)
 ```
 
 ```python
@@ -43,40 +52,22 @@ ds = get_dataset('dataset/train', num_classes=4, target_size=(608, 800))
 
 ### Инициализировать TensorFlow
 
-```python
-from tf_utils import TFInit
-
-TFInit(less_gpu_mem=True, log_level='ERROR')
-```
-
-`TFInit` можно использовать и как контекстный менеджер — тогда уровень
-логирования вернётся к исходному после выхода:
-
-```python
-from tf_utils import TFInit
-
-with TFInit(less_gpu_mem=True):
-    model.fit(train_ds, epochs=10)
-```
+`TFInit` настраивает TensorFlow уже в конструкторе. `with TFInit(...)` не
+возвращает прежний уровень логирования: `__init__` вызывает `__enter__`, а
+`with` вызывает его повторно и запоминает уже изменённый уровень. Если
+уровень нужно вернуть, сохраните его до создания объекта и восстановите
+вручную.
 
 `less_gpu_mem=True` включает рост памяти GPU по мере необходимости вместо
-захвата всей памяти сразу.
+захвата всей памяти сразу. Пример есть в разделе [«Примеры»](#-примеры).
 
 ### Учесть несколько GPU
 
-```python
-from tf_utils import MultiGPU
-
-gpus = MultiGPU()
-print(gpus.num, gpus.multi, gpus.any)
-
-batch_size = gpus.batch_size_multiplier(8)
-with gpus.strategy.scope():
-    model = build_model()
-```
-
+`MultiGPU` считает доступные GPU и создаёт `MirroredStrategy`, если их больше
+одной. В остальных случаях используется стратегия по умолчанию.
 `batch_size_multiplier` умножает размер батча на число GPU. Если GPU нет,
 целое значение `default` задаёт новый размер, а дробное — коэффициент.
+Пример есть в разделе [«Примеры»](#-примеры).
 
 ## 📥 Датасет
 
@@ -93,21 +84,12 @@ dataset/
     test/
 ```
 
-```python
-from tf_utils import get_datasets
-
-train_ds, val_ds, test_ds = get_datasets(
-    'dataset',
-    num_classes=4,
-    im_size=(608, 800),
-    batch_size=8,
-)
-```
-
 Изображения читаются из `inp`, маски — из `out`. Маски переводятся в one-hot
 по `num_classes`. `num_classes` — число каналов, включая фон; значения маски
-должны укладываться в `0..num_classes-1`. Пары файлов сопоставляются по
-порядку сортировки, поэтому имена входов и выходов должны совпадать.
+должны укладываться в `0..num_classes-1`, иначе `tf.one_hot` вернёт для такого
+пикселя нулевой вектор. Пары файлов сопоставляются по позиции после
+сортировки: совпадение имён не проверяется, а лишние файлы отбрасываются
+`zip`. При расхождении имён пары перепутаются.
 
 `im_size` задаётся как `(высота, ширина)` и должен совпадать с
 `UNet.input_shape[:2]`. Изображение ресайзится `bilinear`, маска — `nearest`,
@@ -117,17 +99,10 @@ train_ds, val_ds, test_ds = get_datasets(
 
 ### Один датасет без разбиения
 
-```python
-from tf_utils import get_dataset
-
-ds = get_dataset(
-    'dataset/train',
-    num_classes=4,
-    target_size=(608, 800),
-    batch_size=8,
-    shuffle=True,
-)
-```
+`get_dataset` принимает путь к одной папке с `inp` и `out`. Параметр
+`target_size` соответствует `im_size` из `get_datasets`, `batch_size`
+включает группировку, а `shuffle=True` перемешивает файлы и отбрасывает
+последний неполный батч.
 
 ## ⚠️ Ограничения
 
@@ -142,3 +117,5 @@ ds = get_dataset(
   после создания объекта бессмысленно.
 - `TFInit` не выбирает GPU и не ограничивает их видимость — используйте
   `CUDA_VISIBLE_DEVICES` до импорта TensorFlow.
+- `TFInit` вызывает `set_memory_growth` при создании; если GPU уже
+  инициализированы, TensorFlow может бросить ошибку.

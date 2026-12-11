@@ -1,36 +1,34 @@
 # 🩺 utils: диагностика и граф зависимостей
 
-Разбор импортов через AST, построение Mermaid-графа модулей и сравнение
-вложенных структур.
+Разбор импортов через AST, построение Mermaid-графа модулей, сравнение
+вложенных структур и подавление логов.
 
 ## 🚀 Примеры
 
 ```python
 from utils import obj_diff
 
-# Сравнить две вложенные структуры
-expected = {'labels': ['car', 'person'], 'frames': 100}
-actual = {'labels': ['car'], 'frames': 100}
-print(obj_diff(expected, actual))
-# Несовпадение размеров [labels]: 2 != 1!
+# Сравнить два конфига
+print(obj_diff({'frames': 100}, {'frames': 90}))
+# Несовпадение значений [frames]: 100 != 90!
 ```
 
 ```python
 from utils import ImportVisitor
 
-# Собрать импорты файла
+# Посчитать импорты верхнего уровня
 visitor = ImportVisitor()
-visitor.analyze_file('cvat_srv.py')
-print(visitor.unconditional_imports)  # импорты верхнего уровня
-print(visitor.conditional_imports)    # импорты внутри условий и функций
+visitor.analyze_file('utils.py')
+print(len(visitor.unconditional_imports))
 ```
 
 ```python
-from utils import draw_repo_dependency_graph
+import logging
+from utils import SuppressModuleLogs
 
-# Построить Mermaid-граф репозитория
-path = draw_repo_dependency_graph('.')
-print(path)  # ./dependency_graph.mmd
+# Спрятать INFO-логи проекта на время операции
+with SuppressModuleLogs('my_project'):
+    logging.getLogger('my_project').info('не попадёт в вывод')
 ```
 
 ## ⚖️ Сравнение
@@ -49,7 +47,8 @@ print(obj_diff(expected, actual))
 
 `obj_diff` рекурсивно обходит словари, списки, кортежи и множества и
 возвращает описание всех найденных расхождений. Пустая строка означает
-полное совпадение.
+полное совпадение. Для словарей сначала проверяются отсутствующие ключи, для
+последовательностей — размеры, затем элементы по порядку.
 
 ## 🔍 Импорты
 
@@ -65,6 +64,9 @@ print(visitor.unconditional_imports)  # импорты верхнего уров
 print(visitor.conditional_imports)    # импорты внутри условий и функций
 ```
 
+`analyze_file` сбрасывает предыдущее состояние и возвращает пару множеств.
+`analyze_string` делает то же для исходного кода в строке.
+
 ## 🕸️ Граф
 
 ### Построить граф зависимостей репозитория
@@ -78,7 +80,15 @@ print(path)  # ./dependency_graph.mmd
 
 Функция обходит все `.py`-файлы верхнего уровня, кроме начинающихся с `_`,
 и записывает Mermaid-граф. Содержимое `dependency_graph.mmd` переносится в
-[корневой README](../../../README.md).
+[корневой README](../../../README.md). Парная функция
+`draw_repo_dependency_graph_dot` пишет `dependency_graph.dot` для Graphviz:
+
+```python
+from utils import draw_repo_dependency_graph_dot
+
+path = draw_repo_dependency_graph_dot('.')
+print(path)  # ./dependency_graph.dot
+```
 
 Рёбра — транзитивная редукция: `A → B` означает, что для `A` нужен `B`, а
 окольные пути не дублируются. Пунктирное ребро соответствует условному
@@ -101,6 +111,29 @@ print(visitor.to_mermaid(reduced))
 пути, `to_mermaid` раскладывает узлы по уровням, а `to_dot` оставляет
 Graphviz-вариант.
 
+## 🔇 Логи
+
+### Приглушить логи модуля
+
+`SuppressModuleLogs` на время блока поднимает порог логирования указанного
+модуля до `level` (по умолчанию `logging.WARNING`). `module_name=''` подавляет
+все именованные логгеры; корневой логгер `logging.getLogger()` не меняется.
+
+```python
+import logging
+from utils import SuppressModuleLogs
+
+logging.basicConfig(level=logging.INFO)
+
+with SuppressModuleLogs('my_project', level=logging.WARNING):
+    logging.getLogger('my_project').info('не попадёт в вывод')
+    logging.getLogger('my_project').warning('попадёт в вывод')
+```
+
+Контекст подменяет `logging.getLogger` и `logging.Logger.addHandler`, поэтому
+ловит и логгеры, созданные внутри блока. В [`ul_utils.py`](../ul_utils.md) он
+используется для молчаливой загрузки `ultralytics`.
+
 ## ⚠️ Ограничения
 
 - `ImportVisitor` смотрит только на синтаксис импортов: динамические
@@ -109,3 +142,8 @@ Graphviz-вариант.
   обходятся.
 - `obj_diff` сравнивает значения через `==`; для NumPy-массивов это даёт
   массив булевых значений и может привести к неоднозначному результату.
+- `SuppressModuleLogs` управляет только стандартным `logging`, а не `loguru`
+  или выводом в `stdout`.
+- `SuppressModuleLogs` меняет глобальные функции `logging` и уровни уже
+  созданных логгеров; после выхода уровни не восстанавливаются. Не
+  используйте его в многопоточном коде без внешней синхронизации.

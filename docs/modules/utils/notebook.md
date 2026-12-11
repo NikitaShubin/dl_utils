@@ -6,38 +6,22 @@
 ## 🚀 Примеры
 
 ```python
-from utils import TimeIt
+import time
+from utils import AnnotateIt, TimeIt
 
-# Замерить время загрузки модели
-with TimeIt('загрузку модели') as timer:
-    model = load_model()
+# Подписать и замерить длинную операцию
+with AnnotateIt('Подготовка...', 'Готово.'), TimeIt('подготовку') as timer:
+    time.sleep(0.1)
 
-print(timer())  # время в секундах
+print(timer())
 ```
 
 ```python
 from utils import Beep
 
-# Просигналить звуком после долгой операции
-with Beep(60, 300):
-    train_model()
-```
-
-```python
-from utils import DelayedInit
-
-# Создать модель при первом обращении
-model = DelayedInit(MyModel, kwargs={'device': 'cuda'})
-result = model.predict(frame)
-```
-
-```python
-from utils import Retry
-
-# Повторить загрузку при сетевой ошибке
-@Retry(max_attempts=5, exception=ConnectionError, sleep_s=1, backoff=2)
-def download(url):
-    ...
+# Просигналить после любой операции
+with Beep():
+    sum(range(1_000_000))
 ```
 
 ## ⏱️ Тайминг
@@ -45,10 +29,11 @@ def download(url):
 ### Замерить время
 
 ```python
+import time
 from utils import TimeIt
 
 with TimeIt('загрузку модели') as timer:
-    model = load_model()
+    time.sleep(0.1)
 
 print(timer())  # время в секундах
 ```
@@ -59,46 +44,61 @@ print(timer())  # время в секундах
 ### Подписать начало и конец
 
 ```python
+import time
 from utils import AnnotateIt
 
 with AnnotateIt('Обработка кадров...', 'Кадры обработаны.'):
-    process_frames()
+    time.sleep(0.1)
 ```
 
 `AnnotateIt` печатает первую строку перед блоком и заменяет её второй после
-завершения — удобно в долгих ноутбуках.
+завершения — удобно в долгих ноутбуках. Если передан только начальный текст,
+он дополняется символами `⏳` и `✅`.
 
 ## 🔔 Уведомления
 
 ### Звук по завершении
 
 ```python
+import time
 from utils import Beep
 
 with Beep(60, 300):
-    train_model()
+    time.sleep(0.1)
 ```
 
 Аргументы — пороги в секундах: если операция шла меньше 60 секунд, звука не
-будет; от 60 до 300 — один гудок; больше 300 — два. Требуется пакет
-`jupyter_beeper`; вне Jupyter контекст просто ничего не делает.
+будет; от 60 до 300 — один гудок; больше 300 — два. Без аргументов звук
+издаётся при любой длительности. Требуется пакет `jupyter_beeper`; вне
+Jupyter или без пакета контекст печатает предупреждение и не издаёт звук.
 
 ## ⏳ Инициализация
 
 ### Отложенная инициализация
 
 ```python
+from dataclasses import make_dataclass
 from utils import DelayedInit
 
-model = DelayedInit(MyModel, kwargs={'device': 'cuda'})
-# Экземпляр MyModel ещё не создан.
 
-result = model.predict(frame)  # создаётся здесь, при первом обращении
+def create(cls, device):
+    return cls(device)
+
+
+Model = make_dataclass('Model', ['device'])
+Model.create = classmethod(create)
+
+model = DelayedInit(Model, init_method='create', kwargs={'device': 'cpu'})
+# Экземпляр Model ещё не создан.
+
+print(model.device)  # cpu
 ```
 
-`DelayedInit` принимает класс и аргументы его конструктора. Дополнительно можно
-передать `args_func` и `kwargs_func` — функции, которые вычислят аргументы в
-момент инициализации.
+`DelayedInit` вызывает `init_method` (по умолчанию `__init__`) и подменяет
+обёртку готовым экземпляром. Метод должен возвращать экземпляр, поэтому для
+обычного класса удобно передать classmethod-фабрику, как в примере.
+Дополнительно можно передать `args_func` и `kwargs_func` — функции, которые
+вычислят аргументы в момент инициализации.
 
 ## ♻️ Повтор
 
@@ -107,21 +107,34 @@ result = model.predict(frame)  # создаётся здесь, при перв�
 ```python
 from utils import Retry
 
-@Retry(max_attempts=5, exception=ConnectionError, sleep_s=1, backoff=2)
-def download(url):
-    ...
+attempts = 0
+
+
+@Retry(max_attempts=3, exception=ConnectionError, sleep_s=0)
+def download():
+    global attempts
+    attempts += 1
+    if attempts < 2:
+        raise ConnectionError('нет сети')
+    return 'готово'
+
+
+print(download())  # готово
 ```
 
 `exception` может быть типом, экземпляром исключения, строкой с текстом ошибки
-или коллекцией таких значений. `sleep_s` задаёт паузу между попытками,
-`backoff` — множитель её роста (не более 5 секунд).
+или коллекцией таких значений. Строка сравнивается с текстом ошибки целиком.
+`sleep_s` задаёт паузу между попытками, `backoff` — множитель её роста (не
+более 5 секунд). Когда попытки исчерпаны, декоратор печатает сообщение и
+пробрасывает последнее исключение; если перехваченные исключения различались,
+вместо него бросается `ExceptionGroup`.
 
 ## ⚠️ Ограничения
 
 - `TimeIt` использует `time.time()`, а не монотонные часы; для точных
   бенчмарков лучше `time.perf_counter()`.
 - `Beep` работает только в Jupyter и только при установленном
-  `jupyter_beeper`.
+  `jupyter_beeper`; в остальных случаях он лишь печатает предупреждение.
 - `DelayedInit` подменяет класс экземпляра при первом обращении; не
   используйте его для объектов, которые проверяются через `isinstance` до
   инициализации.

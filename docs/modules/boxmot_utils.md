@@ -1,78 +1,58 @@
 # 🎯 boxmot_utils.py — трекинг объектов
 
-Обёртка над трекерами boxmot: принимает объекты `BBox` и `Mask`, возвращает их
-же с заполненным `attribs['track_id']`.
+Обёртка над трекерами boxmot: принимает объекты [`BBox`](cv_utils.md) и
+[`Mask`](cv_utils.md), возвращает их же с заполненным
+`attribs['track_id']`.
 
-**Зависимости:** `boxmot`, `cv_utils.py`, `numpy`, `opencv-python`, `loguru`.
+Примеры читают локальные `frame_01.jpg` и `data/video.mp4`; подставьте свои
+пути.
+
+**Зависимости:** `boxmot`, [`cv_utils.py`](cv_utils.md), `numpy`,
+`opencv-python`, `loguru`.
 
 ## 🚀 Примеры
 
 ```python
-# Отследить детекции на кадре и получить track_id
-import cv2
 from boxmot_utils import Tracker
 from cv_utils import BBox
+from utils import ImReadBuffer
 
-tracker = Tracker(tracker_type='ocsort')
-frame = cv2.imread('frame_01.jpg')
+with ImReadBuffer() as frames:
+    frame = frames('frame_01.jpg')
+
 objects = [BBox.from_yolo([0.5, 0.4, 0.2, 0.3], imsize=frame.shape[:2],
                           attribs={'label': 'car', 'confidence': 0.87})]
-tracked = tracker.update(objects, frame)
-print(tracked[0].attribs['track_id'])
+tracker = Tracker(tracker_type='ocsort')
+print(tracker.update(objects, frame)[0].attribs['track_id'])
 ```
 
 ```python
-# Вернуть и объекты без назначенного трека
-tracker = Tracker(tracker_type='ocsort', store_untracked=True)
-tracked = tracker.update(objects, frame)
-print(tracked[0].attribs['track_id'])  # int или None
-```
-
-```python
-# Настроить трекер с ReID-моделью
-tracker = Tracker(
-    tracker_type='botsort',
-    reid_weights='~/models/osnet_x0_25_msmt17.pt',
-    device='cuda',
-    half=True,
-)
-```
-
-```python
-# Сбросить нумерацию треков
-tracker.reset()
-```
-
-## 🎯 Трекинг
-
-### Отследить объекты в видео
-
-```python
-import cv2
 from boxmot_utils import Tracker
 from cv_utils import BBox
+from video_utils import VideoGenerator
 
 tracker = Tracker(tracker_type='ocsort')
-
-cap = cv2.VideoCapture('data/video.mp4')
-while cap.isOpened():
-    ok, frame = cap.read()
-    if not ok:
-        break
-
-    # Детекции текущего кадра; например, из YOLO:
+for frame in VideoGenerator('data/video.mp4'):
     objects = [
         BBox.from_yolo([0.5, 0.4, 0.2, 0.3], imsize=frame.shape[:2],
                        attribs={'label': 'car', 'confidence': 0.87}),
     ]
-
-    tracked = tracker.update(objects, frame)
-    for obj in tracked:
+    for obj in tracker.update(objects, frame):
         print(obj.attribs['track_id'], obj.attribs['label'])
 ```
 
-Трекер работает по кадрам: вызывайте `update` для каждого кадра подряд, начиная
-с первого. Изображение передаётся в RGB.
+## 🎯 Трекинг
+
+### Один кадр
+
+[`ImReadBuffer`](utils/media.md) читает изображение и возвращает RGB — его
+можно сразу передавать в `update`. Пример — в начале страницы.
+
+### Видео
+
+[`VideoGenerator`](video_utils.md) идёт по кадрам видео и тоже возвращает RGB.
+Вызывайте `update` для каждого кадра подряд, начиная с первого. Пример — в
+начале страницы.
 
 ### Объекты без трека
 
@@ -80,9 +60,18 @@ while cap.isOpened():
 получить весь список:
 
 ```python
+from boxmot_utils import Tracker
+from cv_utils import BBox
+from utils import ImReadBuffer
+
+with ImReadBuffer() as frames:
+    frame = frames('frame_01.jpg')
+
+objects = [BBox.from_yolo([0.5, 0.4, 0.2, 0.3], imsize=frame.shape[:2],
+                          attribs={'label': 'car', 'confidence': 0.87})]
 tracker = Tracker(tracker_type='ocsort', store_untracked=True)
-objects = tracker.update(objects, frame)
-for obj in objects:
+tracked = tracker.update(objects, frame)
+for obj in tracked:
     print(obj.attribs['track_id'])  # int или None
 ```
 
@@ -92,6 +81,8 @@ for obj in objects:
 `~/models/osnet_x0_25_msmt17.pt`; путь и устройство можно переопределить:
 
 ```python
+from boxmot_utils import Tracker
+
 tracker = Tracker(
     tracker_type='botsort',
     reid_weights='~/models/osnet_x0_25_msmt17.pt',
@@ -100,7 +91,19 @@ tracker = Tracker(
 )
 ```
 
-## 📋 Требования
+### Сбросить трекер
+
+```python
+from boxmot_utils import Tracker
+
+tracker = Tracker(tracker_type='ocsort')
+tracker.reset()
+```
+
+Создаётся новый экземпляр трекера: нумерация начинается заново, накопленные
+треки и соответствие меток классам теряются.
+
+## 📦 Требования
 
 У каждого объекта должны быть атрибуты:
 
@@ -110,18 +113,22 @@ tracker = Tracker(
 
 `Tracker` сам переводит метки в числовые классы и запоминает соответствие.
 Повторно трекать объект с уже заполненным `track_id` нельзя — будет
-`AttributeError`.
+`AttributeError`. `update` меняет переданные объекты на месте.
 
-## ♻️ Сброс
+## 🔇 Логи
 
-### Сбросить трекер
+### Подавить логи boxmot
 
 ```python
-tracker.reset()
+from boxmot_utils import Tracker, suppress_module_logs
+
+tracker = Tracker(tracker_type='ocsort')
+with suppress_module_logs():
+    tracker.reset()
 ```
 
-Создаётся новый экземпляр трекера: нумерация начинается заново, накопленные
-треки теряются.
+`suppress_module_logs(module_name='boxmot')` отключает `loguru`-логи указанного
+модуля только на время контекста и включает их обратно даже при исключении.
 
 ## ⚠️ Ограничения
 
@@ -130,4 +137,7 @@ tracker.reset()
 - Изображение конвертируется из RGB в BGR внутри `update`; не передавайте BGR.
 - `store_untracked=True` возвращает и объекты без трека, поэтому фильтровать
   их придётся самостоятельно.
-- `suppress_module_logs()` прячет логи boxmot только на время контекста.
+- `suppress_module_logs()` управляет только `loguru`, а не стандартным
+  `logging`.
+- Для ReID-трекеров нужны веса; путь по умолчанию вычисляется при импорте
+  модуля.

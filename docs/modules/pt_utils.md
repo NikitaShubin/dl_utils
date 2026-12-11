@@ -9,10 +9,13 @@
 
 ```python
 # Выбрать доступное устройство и перенести тензор
+import torch
+
 from pt_utils import AutoDevice
 
 device = AutoDevice()
-tensor = device.to(tensor)
+tensor = device.to(torch.randn(2, 3))
+print(device)  # cuda, mps или cpu
 ```
 
 ```python
@@ -21,23 +24,32 @@ from pt_utils import SegDataset
 
 dataset = SegDataset('dataset/train', num_classes=4)
 image, mask = dataset[0]
+print(image.shape, mask.shape)  # (H, W, 3) (H, W, 4)
 ```
+
+Для этого примера нужен датасет с папками `inp` и `out`.
 
 ```python
 # Посчитать дисперсию без NaN на коротких осях
+import torch
+
 from pt_utils import safe_var
 
-variance = safe_var(tensor, dim=-1, default_value=0.0)
+tensor = torch.randn(4, 4)
+variance = safe_var(tensor, dim=-1)
+print(variance.shape)  # torch.Size([4])
 ```
 
 ```python
 # Передать признаки между ветками разного масштаба
 import torch
+
 from pt_utils import Receiver, Sender
 
 sender = Sender(in_channels=64, out_channels=128, kernel_size=2)
 receiver = Receiver(in_channels=128, out_channels=64, kernel_size=2)
 message = receiver(sender(torch.randn(1, 64, 32, 32)))
+print(message.shape)  # torch.Size([1, 64, 32, 32])
 ```
 
 ## 🎯 Устройство
@@ -47,74 +59,90 @@ message = receiver(sender(torch.randn(1, 64, 32, 32)))
 ```python
 from pt_utils import AutoDevice
 
-device = AutoDevice()                 # cuda, mps или cpu — что доступно
-tensor = device.to(tensor)            # перенос на это устройство
-
-print(device.device)                  # torch.device('cuda')
-```
-
-Можно задать устройство явно:
-
-```python
 device = AutoDevice('cpu')
+print(device.device)  # cpu
 ```
 
 `AutoDevice` при инициализации настраивает TF32 для GPU Ampere и новее.
+Метод `to()` переносит на выбранное устройство и тензоры, и модули `torch`.
 
 ## 📥 Датасет
 
-### Загрузить датасет сегментации
+`SegDataset(path, transforms=None, num_classes=None)` читает пары из
+`path/inp` и `path/out`: изображение как BGR, маску как одноканальное
+изображение. Изображение переводится в RGB и остаётся `uint8`.
 
-```python
-from pt_utils import SegDataset
+Если задан `num_classes`, маска возвращается в one-hot виде. Перед
+кодированием она делится на 255, поэтому в файлах должны быть только
+значения `0` и `255`; индексы классов `0..N-1` не поддерживаются. Значения
+`1..254` после деления тоже дают `0`.
 
-dataset = SegDataset('dataset/train', num_classes=4)
-image, mask = dataset[0]
-print(image.shape, mask.shape)
-```
-
-Ожидается структура `dataset/train/inp` и `dataset/train/out` с одинаковыми
-именами файлов. Если задан `num_classes`, маска возвращается в one-hot виде.
-Перед кодированием маска делится на 255, поэтому в файлах должны быть только
-значения `0` и `255`; индексы классов `0..N-1` не поддерживаются.
+`transforms` вызывается как `transforms(image=image, mask=mask)` и должен
+вернуть отображение с ключами `image` и `mask`.
 
 ## 🎲 Дисперсия
 
 ### Безопасная дисперсия
 
 ```python
+import torch
+
 from pt_utils import safe_var
 
-variance = safe_var(tensor, dim=-1, default_value=0.0)
+short = torch.randn(4, 1)
+print(safe_var(short, dim=-1)[0].item())  # 0.0
+print(safe_var(short, dim=-1, default_value=-1.)[0].item())  # -1.0
 ```
 
 Обычный `torch.var` возвращает `NaN`, если элементов меньше двух. `safe_var`
-подставляет `default_value` вместо такого результата.
+проверяет число элементов по форме и подставляет `default_value` вместо
+такого результата. `correction` задаёт поправку на степени свободы, как
+`ddof` у `torch.var`.
+
+### Вспомогательные функции
+
+```python
+import torch
+
+from pt_utils import get_redused_shape, has_var_sufficient_elements
+
+tensor = torch.zeros(2, 3)
+print(get_redused_shape(tensor, dim=1))  # torch.Size([2])
+print(has_var_sufficient_elements(tensor, dim=1, correction=1))  # True
+```
+
+`get_redused_shape` повторяет форму результата reduction без его вычисления.
+`has_var_sufficient_elements` проверяет, что элементов по выбранным осям
+больше `correction`; обе функции используются внутри `safe_var`.
 
 ## 🧱 Слои
 
 ### Слои Sender и Receiver
 
+`Sender` повышает разрешение транспонированной свёрткой с шагом
+`kernel_size`, `Receiver` понижает его свёрткой с прореживанием. Пара полезна
+в архитектурах, где признаки передаются между ветками разного масштаба.
+
 ```python
-import torch
-from pt_utils import Receiver, Sender
+from pt_utils import Receiver
 
-sender = Sender(in_channels=64, out_channels=128, kernel_size=2)
-receiver = Receiver(in_channels=128, out_channels=64, kernel_size=2)
-
-message = sender(torch.randn(1, 64, 32, 32))
-restored = receiver(message)
+print(Receiver.pair([2, 4]))  # (2, 4)
 ```
 
-`Sender` повышает разрешение транспонированной свёрткой, `Receiver` понижает
-его обычной свёрткой. Пара полезна в архитектурах, где признаки передаются
-между ветками разного масштаба.
+`Receiver.pair` дублирует одиночное значение и проверяет, что размеров не
+больше двух.
 
 ## ⚠️ Ограничения
 
 - `AutoDevice.get_avliable_device` проверяет CUDA, затем MPS, затем CPU.
-  Конкретный номер GPU не выбирается.
-- `SegDataset` сопоставляет файлы по алфавиту и требует совпадения имён;
-  лишние файлы с одной стороны не обнаруживаются.
+  Конкретный номер GPU не выбирается, а TF32 настраивается по возможностям
+  GPU 0, даже если выбран другой индекс.
+- `SegDataset` сопоставляет файлы по алфавиту и требует совпадения имён без
+  расширения. Лишние файлы с одной стороны отбрасываются через `zip` и не
+  обнаруживаются.
+- `SegDataset` с `num_classes` понимает только маски `0/255`: маска `0/1`
+  после деления на 255 станет полностью фоновой.
 - `safe_var` не заменяет `torch.var` в автотрассировке: ветвление по размеру
   тензора может быть невидимо для графа.
+- `Receiver` поддерживает целое или пару `kernel_size`; остальные формы
+  поднимают `ValueError` в `Receiver.pair`.

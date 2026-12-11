@@ -3,23 +3,20 @@
 Чат с моделями Ollama, классификация моделей по имени и автоматическая
 настройка Jupyter AI и OpenCode на локальный сервер.
 
-**Зависимости:** `requests`, `beautifulsoup4`, `utils.py`; опционально
-`jupyter-ai` и бинарник `opencode`.
+**Зависимости:** `requests`, `beautifulsoup4`, [`utils.py`](utils/README.md);
+опционально `jupyter-ai` и бинарник `opencode`.
 
 ## 🚀 Примеры
 
 ```python
-# Поговорить с моделью
-import os
-
-os.environ['OLLAMA_HOST'] = 'http://localhost:11434'
-
+# Спросить модель на локальном сервере
 from ollm_utils import Chat
 
-chat = Chat(model='qwen2.5-coder:7b', temperature=0.0)
-answer = chat('Объясни, что делает функция mpmap.')
-print(answer)
+chat = Chat(host='http://localhost:11434', model='qwen2.5-coder:7b')
+print(chat('Объясни, что делает функция mpmap.'))
 ```
+
+Для примеров нужен запущенный Ollama-сервер с указанной моделью.
 
 ```python
 # Разделить модели на диалоговые, эмбеддинговые и кодогенерирующие
@@ -28,7 +25,6 @@ from ollm_utils import hosts2chat_embd_cmpl_models
 chat_models, embd_models, cmpl_models = hosts2chat_embd_cmpl_models(
     ['http://localhost:11434'],
 )
-
 print(list(chat_models))
 print(list(embd_models))
 print(list(cmpl_models))
@@ -38,96 +34,75 @@ print(list(cmpl_models))
 # Настроить Jupyter AI и OpenCode
 from ollm_utils import set_jupyter_ai_settings, set_opencode_settings
 
-path = set_jupyter_ai_settings()
-print(path)
-path = set_opencode_settings()
-print(path)
+print(set_jupyter_ai_settings())
+print(set_opencode_settings())
 ```
 
-```python
-# Нормализовать адрес сервера
-from ollm_utils import normalize_host
-
-print(normalize_host('localhost'))  # http://localhost:11434
-```
+Обе функции возвращают путь к записанному конфигу; пустая строка означает,
+что соответствующая интеграция не настроена (нет пакета или бинарника).
 
 ## 💬 Запросы
 
-### Поговорить с моделью
+`Chat(host='', model='', temperature=0.0, timeout=300, seed=42)`. Без `host`
+адрес берётся из `OLLAMA_HOST`; переменная читается при импорте модуля,
+поэтому задайте её до импорта или передайте `host` явно. Без адреса
+`Chat` бросает `ValueError`. Без `model` выбирается первая доступная
+диалоговая или кодогенерирующая модель; если моделей нет, тоже
+`ValueError`.
+
+`Chat` хранит историю в `messages`, поэтому следующий вызов помнит
+предыдущие реплики. `chat.reset()` очищает историю. При `temperature=0`
+каждый вызов сначала делает прогрев модели, поэтому ответы приходят
+медленнее.
+
+Файлы передаются в `file`; `file2context` добавляет их содержимое к
+сообщению с заголовками. Для одного файла можно передать строку или `Path`.
 
 ```python
-import os
-
-os.environ['OLLAMA_HOST'] = 'http://localhost:11434'
-
 from ollm_utils import Chat
 
-chat = Chat(model='qwen2.5-coder:7b', temperature=0.0)
-answer = chat('Объясни, что делает функция mpmap.')
-print(answer)
-```
-
-`Chat` хранит историю диалога в `messages`, поэтому следующий вызов помнит
-предыдущие реплики. `chat.reset()` очищает историю.
-
-### Передать файлы
-
-```python
+chat = Chat(host='http://localhost:11434', model='qwen2.5-coder:7b')
 answer = chat(
     'Найди ошибку в этом модуле.',
     file=['src/train.py', 'src/model.py'],
 )
+print(answer)
 ```
-
-Содержимое файлов добавляется к сообщению с заголовками. Для одного файла
-можно передать строку или `Path`.
 
 ## 🏷️ Классификация моделей
 
-### Классифицировать модели
+`hosts2chat_embd_cmpl_models(hosts=None)` опрашивает `/api/tags` на каждом
+сервере и возвращает три словаря вида `{имя модели: {'base_url': адрес}}`:
+диалоговые, эмбеддинговые и кодогенерирующие модели. `hosts` — множество,
+список или кортеж; без аргумента используется `OLLAMA_HOST`. Одинаковые
+имена с разных серверов остаются за первым сервером.
 
-```python
-from ollm_utils import hosts2chat_embd_cmpl_models
-
-chat_models, embd_models, cmpl_models = hosts2chat_embd_cmpl_models(
-    ['http://localhost:11434'],
-)
-
-print(list(chat_models))
-print(list(embd_models))
-print(list(cmpl_models))
-```
-
-Функция опрашивает `/api/tags` и делит модели на диалоговые, эмбеддинговые и
-кодогенерирующие. Тип определяется по тегам страницы модели на `ollama.com`,
-затем по эвристикам имени (`embed`, `code`, `chat`).
+`model_name2type(name)` определяет тип по тегам страницы
+`https://ollama.com/library/<name>`, затем по эвристикам имени (`embed`,
+`code`, `chat`); если тип не найден, возвращается `unknown`. Модели с типом
+`unknown` в словари не попадают. `url2tags(url)` собирает теги со страницы
+модели, а `host2models_info(host)` возвращает исходный список моделей
+сервера.
 
 ## ⚙️ Настройка
 
 ### Настроить Jupyter AI
 
-```python
-from ollm_utils import set_jupyter_ai_settings
-
-path = set_jupyter_ai_settings()
-print(path)
-```
-
-Функция определяет версию `jupyter-ai` и пишет конфиг нужного формата: v2
-или v3. Если `jupyter-ai` не установлен, возвращается пустая строка. Адрес
-сервера берётся из `OLLAMA_HOST` или из аргумента `hosts`.
+`set_jupyter_ai_settings(hosts=None)` определяет мажорную версию
+`jupyter-ai` и вызывает `set_jupyter_ai_v2_settings` или
+`set_jupyter_ai_v3_settings`. Версия 2 пишет конфиг по
+`jupyter_ai.config_manager.DEFAULT_CONFIG_PATH`, версия 3 — в
+`~/.jupyter/jupyter_ai_config.json`. Если пакет не установлен или его
+мажорная версия не 2 и не 3, возвращается пустая строка. В конфиг попадают
+модели с `temperature=0.0`; для версии 3 дополнительно задаётся `api_base`.
 
 ### Настроить OpenCode
 
-```python
-from ollm_utils import set_opencode_settings
-
-path = set_opencode_settings()
-print(path)
-```
-
-Конфиг `~/.config/opencode/opencode.jsonc` дополняется провайдерами Ollama.
-Функция отключает генерацию заголовков на внешних серверах и sharing сессий.
+`set_opencode_settings(hosts=None)` дополняет
+`~/.config/opencode/opencode.jsonc`: создаёт провайдеры `ollama0`,
+`ollama1`, ... с `baseURL` вида `<адрес>/v1` и отключает генерацию
+заголовков (`agent.title`) и sharing сессий (`share`). Если бинарник
+`opencode` не найден, возвращается пустая строка.
 
 ### Запустить настройку целиком
 
@@ -135,31 +110,39 @@ print(path)
 python ollm_utils.py
 ```
 
-При запуске как скрипта вызываются обе настройки. Это удобно в
-`docker/cmd.sh`, где `OLLAMA_HOST` уже передан в контейнер.
+При запуске как скрипта вызываются обе настройки. Так `docker/cmd.sh`
+настраивает Jupyter AI и OpenCode при старте контейнера.
 
 ## 🔗 Адрес
 
-### Нормализовать адрес
+`normalize_host(host)` добавляет схему `http://` и порт `11434`, если их
+нет; пустая строка или `None` означают, что сервер не задан. Адрес без
+порта получает `:11434` даже при `https://`.
 
 ```python
 from ollm_utils import normalize_host
 
 print(normalize_host('localhost'))  # http://localhost:11434
+print(normalize_host('https://llm.example.com'))  # https://llm.example.com:11434
 ```
 
-Функция добавляет схему и порт по умолчанию. Пустая строка означает, что
-сервер не задан.
+`DEFAULT_OLLAMA_HOST` — нормализованный `OLLAMA_HOST`, прочитанный при
+импорте; его используют `Chat` и функции настройки по умолчанию.
+`env_var_host` хранит имя переменной (`'OLLAMA_HOST'`).
 
 ## ⚠️ Ограничения
 
-- `model_name2type` ходит на `ollama.com`; без сети тип определяется только по
-  эвристикам имени и может быть `unknown`.
-- `set_jupyter_ai_settings` работает только при установленном `jupyter-ai` и
-  перезаписывает поля провайдеров в его конфиге.
+- `model_name2type` ходит на `ollama.com`; без сети тип определяется только
+  по эвристикам имени и может быть `unknown`.
+- `host2models_info`, `Chat` и функции настройки не перехватывают ошибки
+  сети: `requests` бросает исключение, если сервер недоступен.
+- `set_jupyter_ai_settings` работает только при установленном `jupyter-ai`
+  версии 2.x или 3.x; для других версий возвращает пустую строку.
 - `set_opencode_settings` меняет `agent.title` и `share` в конфиге OpenCode;
   остальные настройки сохраняются.
 - `Chat` не поддерживает потоковый ответ и не ограничивает длину истории:
   долгий диалог может упереться в контекст модели.
-- При `temperature=0` каждый вызов делает дополнительный прогрев модели,
-  поэтому первый ответ приходит медленнее.
+- При `temperature=0` каждый вызов сначала делает дополнительный прогрев
+  модели, поэтому ответы приходят медленнее, особенно первый.
+- `file2context` читает файлы в UTF-8; файл в другой кодировке вызовет
+  `UnicodeDecodeError`.

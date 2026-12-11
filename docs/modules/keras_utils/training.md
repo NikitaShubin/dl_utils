@@ -5,60 +5,54 @@
 
 ## 🚀 Примеры
 
-В примерах `train_ds`, `val_ds` и `test_ds` — любые Keras-совместимые
-датасеты: `SegDataLoader` или результат `tf_utils.get_datasets`.
+В примерах функции принимают уже созданные `model`, `train_ds`, `val_ds` и
+`test_ds` — Keras-совместимые модели и датасеты.
 
 ```python
 # Добавить F-меру в метрики обучения
 from keras_utils import MaxFscore
 
-model.compile(
-    optimizer='adam',
-    loss='binary_crossentropy',
-    metrics=[MaxFscore('F+TH', beta=1)],
-)
+def compile_with_fscore(model):
+    model.compile(
+        optimizer='adam',
+        loss='binary_crossentropy',
+        metrics=[MaxFscore('F+TH', beta=1)],
+    )
 ```
 
 ```python
-# Обучить с прогревом и тонкой настройкой
-from keras_utils import AutoFinetune, Warmup
+# Включить прогрев скорости обучения
+from keras_utils import Warmup
 
-model.fit(
-    train_ds,
-    validation_data=val_ds,
-    epochs=100,
-    callbacks=[
-        Warmup(steps=1000),
-        AutoFinetune(monitor='val_loss', patience=5),
-    ],
-)
+def fit_with_warmup(model, train_ds):
+    model.fit(train_ds, epochs=10, callbacks=[Warmup(steps=1000)])
 ```
 
 ```python
 # Сохранить историю и показать графики
 from keras_utils import KerasHistory
 
-history = model.fit(train_ds, validation_data=val_ds, epochs=20)
-kh = KerasHistory(history)
-kh.save('logs/hist.yaml')
-kh.show()
+def save_history(history, path='logs/hist.yaml'):
+    kh = KerasHistory(history)
+    kh.save(path)
+    kh.show()
 ```
 
 ```python
-# Обучить студента по логитам учителя
+# Собрать дистиллятор по логитам учителя
 from keras_utils import Distiller
 
-distiller = Distiller(student=student, teacher=teacher)
-distiller.compile(
-    optimizer='adam',
-    metrics=['accuracy'],
-    student_loss_fn='sparse_categorical_crossentropy',
-    distillation_loss_fn='kld',
-    alpha=0.1,
-    temperature=3,
-)
-
-distiller.fit(train_ds, epochs=20)
+def make_distiller(student, teacher):
+    distiller = Distiller(student=student, teacher=teacher)
+    distiller.compile(
+        optimizer='adam',
+        metrics=['accuracy'],
+        student_loss_fn='sparse_categorical_crossentropy',
+        distillation_loss_fn='kld',
+        alpha=0.1,
+        temperature=3,
+    )
+    return distiller
 ```
 
 Модели описаны в разделе [«Модели»](models.md), загрузчик `inp`/`out` — в
@@ -67,16 +61,6 @@ distiller.fit(train_ds, epochs=20)
 ## 📏 Метрики
 
 ### Измерить максимальную F-меру
-
-```python
-from keras_utils import MaxFscore
-
-model.compile(
-    optimizer='adam',
-    loss='binary_crossentropy',
-    metrics=[MaxFscore('F+TH', beta=1)],
-)
-```
 
 `mode='F'` возвращает только максимальную F-меру, `'TH'` — оптимальный порог,
 `'F+TH'` — оба значения в виде комплексного числа. Последний режим удобен для
@@ -88,11 +72,12 @@ model.compile(
 ```python
 from keras_utils import FBetaScore
 
-model.compile(
-    optimizer='adam',
-    loss='categorical_crossentropy',
-    metrics=[FBetaScore(beta=1, average='macro')],
-)
+def compile_with_fbeta(model):
+    model.compile(
+        optimizer='adam',
+        loss='categorical_crossentropy',
+        metrics=[FBetaScore(beta=1, average='macro')],
+    )
 ```
 
 `FBetaScore` сначала выравнивает тензоры в вектор, поэтому работает с
@@ -108,8 +93,14 @@ model.compile(
 ```python
 from keras_utils import TestCallback
 
-test_cb = TestCallback(test_ds)
-model.fit(train_ds, validation_data=val_ds, epochs=10, callbacks=[test_cb])
+def fit_with_test(model, train_ds, val_ds, test_ds):
+    test_cb = TestCallback(test_ds)
+    model.fit(
+        train_ds,
+        validation_data=val_ds,
+        epochs=10,
+        callbacks=[test_cb],
+    )
 ```
 
 В лог каждой эпохи добавляются `test_loss` и остальные метрики с префиксом
@@ -123,68 +114,48 @@ model.fit(train_ds, validation_data=val_ds, epochs=10, callbacks=[test_cb])
 ```python
 from keras_utils import TrainingMode
 
-with TrainingMode(training_mode=False):
-    predictions = model(x)
+def predict_without_training(model, x):
+    # training_mode=True выставляет learning_phase=0 — режим инференса
+    with TrainingMode(training_mode=True):
+        return model(x)
 ```
 
-Контекст подменяет `learning_phase`, и слои с `training=None` начинают
-работать в инференс-режиме. В Keras 3 `learning_phase` отсутствует — используйте
+Контекст подменяет `learning_phase`. Параметр `training_mode` инвертирован
+относительно Keras: `True` выставляет `learning_phase=0` (инференс), `False` —
+`1` (обучение). В Keras 3 `learning_phase` отсутствует — используйте
 `training=False` в вызове модели.
 
 ### Тонкая настройка в два этапа
 
-```python
-from keras_utils import AutoFinetune
-
-model.fit(
-    train_ds,
-    validation_data=val_ds,
-    epochs=100,
-    callbacks=[
-        AutoFinetune(
-            monitor='val_loss',
-            patience=5,
-            lr_on_finetune=1e-4,
-        ),
-    ],
-)
-```
-
-Сначала модель обучается с замороженными слоями. Когда `EarlyStopping`
-срабатывает, `AutoFinetune` размораживает всю модель, перекомпилирует её и
-продолжает обучение. Второй этап останавливается уже окончательно.
-
-`lr_on_finetune='same'` сохраняет прежнюю скорость, `None` оставляет текущую.
-`do_on_restart` — функция, которая вызывается перед вторым этапом.
+`AutoFinetune` задуман так: сначала модель обучается с замороженными слоями,
+после срабатывания `EarlyStopping` размораживается и обучается второй этап.
+Фактически после первого срабатывания флаг `is_pretrain` уже равен `False`,
+поэтому внутренний блок второго этапа недостижим, а `model.stop_training`
+остаётся `True`. Обучение завершается после первого этапа; `lr_on_finetune` и
+`do_on_restart` не применяются.
 
 ### Остановка без потери истории
 
-```python
-from keras_utils import EndToEndEarlyStopping
-
-model.fit(
-    train_ds,
-    epochs=100,
-    callbacks=[EndToEndEarlyStopping(monitor='val_loss', patience=5)],
-)
-```
-
-Отличие от обычного `EarlyStopping`: лучшие веса и метрики сохраняются между
-перезапусками `fit`, поэтому повторный вызов не сбрасывает прогресс.
+`EndToEndEarlyStopping` пытается сохранить `best` и `best_weights` между
+вызовами `fit`. На первом вызове атрибут `best` ещё не существует, поэтому
+после родительского `on_train_begin` он восстанавливается в `None`. Keras
+сравнивает метрику с числом, поэтому первый `on_epoch_end` с доступным
+монитором может упасть с `TypeError`. Для штатной остановки используйте
+`keras.callbacks.EarlyStopping`.
 
 ### Аккуратно завершить по сигналу
 
 ```python
 from keras_utils import CarefulStopping
 
-stopper = CarefulStopping()
-
-with stopper.context():
-    model.fit(
-        train_ds,
-        epochs=100,
-        callbacks=[stopper.get_callback('on_epoch_end')],
-    )
+def fit_with_careful_stopping(model, train_ds):
+    stopper = CarefulStopping()
+    with stopper.context():
+        model.fit(
+            train_ds,
+            epochs=100,
+            callbacks=[stopper.get_callback('on_epoch_end')],
+        )
 ```
 
 `CarefulStopping` перехватывает `SIGTERM`, дожидается указанного события и
@@ -209,8 +180,9 @@ callback = DoOnKill(
 ```python
 from keras_utils import recompile_model
 
-model.trainable = True
-recompile_model(model, make_train_function=True)
+def unfreeze_and_recompile(model):
+    model.trainable = True
+    recompile_model(model, make_train_function=True)
 ```
 
 Функция повторно применяет сохранённую конфигурацию компиляции. Это нужно
@@ -222,18 +194,18 @@ recompile_model(model, make_train_function=True)
 ```python
 from keras_utils import models
 
-model.save('unet.keras')
-model = models.load_model('unet.keras', compile=False)
-
-batch = next(iter(val_ds))[0]
-probabilities = model.predict(batch)
-masks = probabilities.argmax(axis=-1)
+def save_and_predict(model, batch):
+    model.save('unet.keras')
+    loaded = models.load_model('unet.keras', compile=False)
+    probabilities = loaded.predict(batch)
+    return probabilities.argmax(axis=-1)
 ```
 
 Для модели с `out_filters=1` порог применяется к единственному каналу:
 
 ```python
-masks = (model.predict(batch)[..., 0] > 0.5).astype('uint8')
+def binary_masks(model, batch):
+    return (model.predict(batch)[..., 0] > 0.5).astype('uint8')
 ```
 
 `.keras` — родной формат Keras 3; для старого `tf_keras` можно использовать
@@ -244,21 +216,20 @@ masks = (model.predict(batch)[..., 0] > 0.5).astype('uint8')
 
 ### Сохранить и показать историю
 
+Общий пример есть в разделе [«Примеры»](#-примеры). Загрузить сохранённую
+историю:
+
 ```python
 from keras_utils import KerasHistory
 
-history = model.fit(train_ds, validation_data=val_ds, epochs=20)
-kh = KerasHistory(history)
-kh.save('logs/hist.yaml')
-kh.show()
+kh = KerasHistory.load('logs/hist.yaml')
 ```
 
-Загрузка обратно:
+Загрузить историю из CSVLogger:
 
 ```python
-kh = KerasHistory.load('logs/hist.yaml')
+from keras_utils import KerasHistory
 
-# Или из CSVLogger:
 kh = KerasHistory.from_csv('logs/history.csv')
 ```
 
@@ -269,18 +240,9 @@ kh = KerasHistory.from_csv('logs/history.csv')
 
 ### Прогрев скорости обучения
 
-```python
-from keras_utils import Warmup
-
-model.fit(
-    train_ds,
-    epochs=10,
-    callbacks=[Warmup(steps=1000)],
-)
-```
-
 Первые `steps` батчей скорость линейно растёт от нуля до исходного значения.
-`restart()` запускает прогрев заново в середине обучения.
+`restart()` запускает прогрев заново в середине обучения. Пример есть в
+разделе [«Примеры»](#-примеры).
 
 ## 📈 Графики
 
@@ -289,11 +251,12 @@ model.fit(
 ```python
 from keras_utils import PlotHistory
 
-model.fit(
-    train_ds,
-    epochs=50,
-    callbacks=[PlotHistory('logs/hist.yaml', show=True)],
-)
+def fit_with_plot(model, train_ds):
+    model.fit(
+        train_ds,
+        epochs=50,
+        callbacks=[PlotHistory('logs/hist.yaml', show=True)],
+    )
 ```
 
 Колбек сохраняет историю и перерисовывает графики в конце каждой эпохи. В
@@ -304,30 +267,15 @@ model.fit(
 ```python
 from keras_utils import TensorBoardContext
 
-with TensorBoardContext('logs/fit') as tb_callback:
-    model.fit(train_ds, epochs=20, callbacks=[tb_callback])
+def fit_with_tensorboard(model, train_ds):
+    with TensorBoardContext('logs/fit') as tb_callback:
+        model.fit(train_ds, epochs=20, callbacks=[tb_callback])
 ```
 
 При входе в контекст запускается TensorBoard и возвращается колбек. При выходе
 печатается команда для повторного запуска; сам сервис не останавливается.
 
 ## 🎓 Дистилляция знаний
-
-```python
-from keras_utils import Distiller
-
-distiller = Distiller(student=student, teacher=teacher)
-distiller.compile(
-    optimizer='adam',
-    metrics=['accuracy'],
-    student_loss_fn='sparse_categorical_crossentropy',
-    distillation_loss_fn='kld',
-    alpha=0.1,
-    temperature=3,
-)
-
-distiller.fit(train_ds, epochs=20)
-```
 
 `Distiller` — модель Keras, внутри вызывающая студента. Учитель работает в
 режиме инференса. Выходы обеих моделей должны быть логитами: `softmax` для
@@ -337,13 +285,23 @@ distiller.fit(train_ds, epochs=20)
 
 - `MaxFscore` наследует `keras.metrics.AUC` и рассчитан на бинарную
   сегментацию; для многоклассовой нужен отдельный экземпляр на класс.
-- `TrainingMode` и `AutoFinetune` используют старый `learning_phase` и
-  перекомпиляцию; с Keras 3 их поведение не гарантировано.
+- `TrainingMode` использует `learning_phase` и не работает с Keras 3.
+  Параметр `training_mode` инвертирован: `True` включает инференс, `False` —
+  обучение.
+- `AutoFinetune` останавливает обучение после первого этапа: ветка второго
+  этапа недостижима, а `lr_on_finetune` и `do_on_restart` не применяются.
+- `EndToEndEarlyStopping` на первом запуске оставляет `best=None`; это может
+  сломать сравнение метрики в родительском `EarlyStopping`.
 - `KerasHistory.show()` использует `matplotlib` и не подходит для серверного
   обучения без дисплея.
 - `Warmup` меняет `optimizer.learning_rate` как атрибут; в некоторых версиях
   Keras это не обновляет переменную оптимизатора.
 - `DoOnKill` вешает обработчики сигналов только в главном потоке.
 - `TensorBoardContext` не закрывает сервис при выходе из контекста.
+  Нестандартный `port` приводит к `TypeError`: `run()` передаёт его в
+  `run_service()`, который принимает только `log_dir`.
+- `Distiller` применяет `softmax(..., axis=1)`, поэтому для NHWC-выходов
+  дистилляционный лосс считается не по оси классов. Проверьте порядок осей
+  или замените вычисление перед использованием на сегментации.
 - `Distiller` требует, чтобы студент и учитель принимали одинаковый вход и
   выдавали логиты одинаковой размерности.

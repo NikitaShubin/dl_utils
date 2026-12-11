@@ -1,4 +1,4 @@
-# 🎭 seg.py — сегменты и сегментационные датасеты
+# 🖌️ seg.py — сегменты и сегментационные датасеты
 
 Фильтры списков масок, подгонка контуров и сохранение CVAT-задач в датасет
 `inp`/`out` для обучения сегментации.
@@ -13,73 +13,147 @@
 ## 🚀 Примеры
 
 ```python
-# Отфильтровать маски по площади
-from seg import DropByArea, Morphology
-
-masks = Morphology('close', kernel=5)(masks)
-masks = DropByArea(min_area=0.001, max_area=0.4)(masks)
-```
-
-```python
-# Разложить вложенные маски
-from seg import Cutter, Decompose
-
-masks = Cutter(min_overlap=0.9)(masks)
-```
-
-```python
-# Подогнать контуры в датафрейме
+# Подогнать контуры двух объектов одной группы
+from cvat import add_row2df
 from seg import fit_segments_in_df
 
-df = fit_segments_in_df(df, imsize=(1080, 1920), fuse_by_groups=True)
+df = add_row2df(
+    None,
+    label='object',
+    frame=0,
+    true_frame=0,
+    type='polygon',
+    points=[10, 10, 50, 10, 50, 50, 10, 50],
+    group=1,
+)
+df = add_row2df(
+    df,
+    label='object',
+    frame=0,
+    true_frame=0,
+    type='polygon',
+    points=[30, 30, 60, 30, 60, 60, 30, 60],
+    group=1,
+)
+df = fit_segments_in_df(df, imsize=(64, 64), fuse_by_groups=True)
+```
+
+```python
+# Отфильтровать маски по площади
+import numpy as np
+
+from cv_utils import Mask
+from seg import DropByArea, Morphology
+
+mask = Mask(np.zeros((64, 64), np.uint8))
+mask.array[16:48, 16:48] = 1
+masks = Morphology('close', kernel=5)([mask])
+masks = DropByArea(min_area=100)(masks)
 ```
 
 ```python
 # Сохранить задачи в датасет segmentation
+from cvat import cvat_backups2tasks
+from labels import LabelsConvertor
 from seg import save_tasks2segmentation_dataset
 
+tasks = cvat_backups2tasks('backups')
+labels_convertor = LabelsConvertor('labels.xlsx', 'superlabels.xlsx')
 save_tasks2segmentation_dataset(
-    train_tasks, 'dataset/segmentation/train', labels_convertor,
+    tasks[:8],
+    'dataset/segmentation/train',
+    labels_convertor,
+    make_preview=True,
 )
 ```
+
+## ✏️ Контуры
+
+### Подогнать контуры в датафрейме
+
+```python
+from cvat import add_row2df
+from seg import fit_segments_in_df
+
+df = add_row2df(
+    None,
+    label='object',
+    frame=0,
+    true_frame=0,
+    type='polygon',
+    points=[10, 10, 50, 10, 50, 50, 10, 50],
+    group=0,
+)
+df = add_row2df(
+    df,
+    label='object',
+    frame=0,
+    true_frame=0,
+    type='polygon',
+    points=[20, 20, 40, 20, 40, 40, 20, 40],
+    group=0,
+)
+df = fit_segments_in_df(df, imsize=(64, 64), drop_small_parts=True)
+```
+
+Функция делает так, чтобы каждый пиксель принадлежал ровно одному сегменту.
+`fuse_by_groups=True` объединяет сегменты одной группы и метки в один объект;
+при `fuse_by_groups=False` вложенные сегменты вычитаются, но строки остаются
+раздельными. `drop_small_parts=True` выбрасывает мелкие осколки после
+вычитания.
+
+`imsize` обязателен: функция не угадывает размер изображения из данных.
+Работает с датафреймами без интерполяции или после
+[`interpolate_df`](cvat/processing.md). Многоугольники с менее чем тремя
+точками после подгонки удаляются, а число удалённых строк печатается.
 
 ## 🧹 Фильтрация
 
 ### Фильтровать маски
 
 ```python
-from seg import DropByArea, Morphology
+import numpy as np
 
-masks = Morphology('close', kernel=5)(masks)
+from cv_utils import Mask
+from seg import DropByArea, DropDuplicates
+
+masks = []
+for x0, y0 in [(10, 10), (30, 30)]:
+    mask = Mask(np.zeros((64, 64), np.uint8))
+    mask.array[y0:y0 + 30, x0:x0 + 30] = 1
+    masks.append(mask)
+
 masks = DropByArea(min_area=0.001, max_area=0.4)(masks)
-```
-
-`DropByArea` понимает целые числа как пиксели, а доли от 0 до 1 — как часть
-площади изображения. `Morphology` сглаживает или утончает контуры.
-
-`masks` — список объектов [`cv_utils.Mask`](cv_utils.md). Получить его из
-CVAT-датафрейма можно через [`df2masks`](cvat/dataframes.md); фильтры не
-принимают голые numpy-массивы.
-
-### Убрать дубликаты
-
-```python
-from seg import DropDuplicates
-
 masks = DropDuplicates(max_iou=0.85)(masks)
 ```
 
-Фильтр сравнивает пары масок по площади и IoU и оставляет одну из почти
-совпадающих.
+`DropByArea` понимает целые числа как пиксели, а доли от 0 до 1 — как часть
+площади изображения. `DropDuplicates` сравнивает пары масок по площади и IoU и
+оставляет одну из почти совпадающих. `Morphology` сглаживает или утончает
+контуры; тип операции задаётся строкой (`'close'`, `'open'`, `'dilate'`,
+`'erode'`), а ядро — целым числом, долей или матрицей.
+
+`masks` — список объектов [`Mask`](cv_utils.md). Получить его из
+CVAT-датафрейма можно через [`df2masks`](cvat/dataframes.md); фильтры не
+принимают голые numpy-массивы.
 
 ## 🧩 Вложенные маски
 
 ### Разложить вложенные маски
 
 ```python
+import numpy as np
+
+from cv_utils import Mask
 from seg import Cutter, Decompose
 
-masks = Cutter(min_overlap=0.9)(masks)
+outer = Mask(np.zeros((64, 64), np.uint8))
+outer.array[8:56, 8:56] = 1
+
+inner = Mask(np.zeros((64, 64), np.uint8))
+inner.array[24:40, 24:40] = 1
+
+masks = Cutter(min_overlap=0.9)([outer, inner])
 masks = Decompose(min_overlap=0.9, steps=2)(masks)
 ```
 
@@ -89,33 +163,25 @@ masks = Decompose(min_overlap=0.9, steps=2)(masks)
 ### Выбрать главный сегмент
 
 ```python
+import numpy as np
+
+from cv_utils import Mask
 from seg import MajorSegment
 
+mask_of_interest = Mask(np.zeros((64, 64), np.uint8))
+mask_of_interest.array[16:48, 16:48] = 1
+
+masks = [
+    Mask(np.zeros((64, 64), np.uint8)),
+    Mask(np.zeros((64, 64), np.uint8)),
+]
+masks[0].array[8:56, 8:56] = 1
+masks[1].array[32:48, 32:48] = 1
 masks = MajorSegment(mask_of_interest)(masks)
 ```
 
 Оставляется маска с максимальным IoU к шаблону; вложенные в неё меньшие
 сегменты удаляются, а из больших она вычитается.
-
-## ✏️ Контуры
-
-### Подогнать контуры в датафрейме
-
-```python
-from seg import fit_segments_in_df
-
-df = fit_segments_in_df(
-    df,
-    imsize=(1080, 1920),
-    drop_small_parts=True,
-    fuse_by_groups=True,
-)
-```
-
-Функция делает так, чтобы каждый пиксель принадлежал ровно одному сегменту.
-`fuse_by_groups=True` объединяет сегменты одной группы и метки в один объект.
-Работает с датафреймами без интерполяции или после
-[`interpolate_df`](cvat/processing.md).
 
 ## 💾 Датасет
 
@@ -202,18 +268,35 @@ make_seg_dataset_colored_preview(
 
 Функция обходит подпапки `train/`, `val/` и `test/` и перерисовывает `prv/`.
 `num_classes` — число значений маски, включая фон: для маски со значениями
-`0..4` это `5`.
+`0..4` это `5`. Папка `prv/` должна уже существовать: функция её не создаёт.
+
+### Убрать однородные кадры
+
+```python
+from seg import drop_homogeneous_labeled_frames
+
+drop_homogeneous_labeled_frames('dataset/segmentation')
+```
+
+Функция удаляет семплы, в которых маска состоит из одного класса, то есть
+объектов на кадре нет. Она также удаляет соответствующие файлы из `inp/` и
+`prv/`; папка `prv/` должна существовать.
 
 ## ⚠️ Ограничения
 
-- Фильтры `seg` рассчитаны на объекты `cv_utils.Mask`; обычные numpy-массивы
-  нужно обернуть заранее.
+- Фильтры `seg` рассчитаны на объекты [`Mask`](cv_utils.md); обычные
+  numpy-массивы нужно обернуть заранее.
 - `DropByArea` с двумя `None` бросает `ValueError`: нужен хотя бы один порог.
 - `fit_segments_in_df` требует размер изображения и не угадывает его из данных.
+  `fuse_by_groups=True` несовместим со скрытыми объектами (`outside=True`) и
+  бросает `ValueError`.
 - `save_tasks2segmentation_dataset` ожидает задачи из распакованных бекапов в
   формате CVAT `(df, file, true_frames)`, а не серверные объекты `CVATSRV`.
   Конвертор должен реализовать `apply2df(df)`; фон в маске — `0`, объектные
   классы — `1..N`.
 - `make_seg_dataset_colored_preview` ищет подпапки `train`, `val`, `test`; если
-  какой-то из них нет, соответствующая часть пропускается.
+  какой-то из них нет, соответствующая часть пропускается. Без готовой
+  папки `prv/` превью не строятся.
+- `drop_homogeneous_labeled_frames` удаляет файлы без подтверждения и требует
+  `prv/`.
 - `Decompose` экспоненциально растёт по числу масок; ограничивайте `steps`.

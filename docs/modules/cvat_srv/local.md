@@ -5,29 +5,38 @@
 
 ## 🚀 Примеры
 
+Для примеров нужен запущенный CVAT-сервер с проектом `Project 1`.
+
 ```python
 # Скачать задачу, поправить разметку и отправить обратно
-local_task = srv['Project 1']['Task 1'].clone()
+from cvat_srv import CVATSRV
 
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+local_task = srv['Project 1']['Task 1'].clone()
 for job in local_task.data:
     job.df = job.df[job.df['label'] != 'person']
-
 updated_task = local_task.push()
+print(updated_task.url)
 ```
 
 ```python
 # Изменить разметку всех задач проекта
-local_project = srv['Project 1'].clone()
+from cvat_srv import CVATSRV
 
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+local_project = srv['Project 1'].clone()
 for local_task in local_project.data:
     for job in local_task.data:
         job.df = job.df[job.df['label'] != 'person']
-
 updated_project = local_project.push()
+print(updated_project.url)
 ```
 
 ```python
 # Переставить кадры задачи из отдельных изображений
+from cvat_srv import CVATSRV
+
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
 local_task = srv['Project 1']['Task 1'].clone()
 local_task.reorder_frames([2, 0, 1])
 local_task.push()
@@ -35,79 +44,48 @@ local_task.push()
 
 ```python
 # Сохранить правки только в локальной папке
+from cvat_srv import CVATSRV
+
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+local_task = srv['Project 1']['Task 1'].clone()
 local_task.push(local_only=True)
 ```
 
 ## ✏️ Изменение задачи
 
-### Изменить разметку задачи
-
-```python
-task = srv['Project 1']['Task 1']
-
-# Скачиваем задачу и распаковываем бекап во временную папку:
-local_task = task.clone()
-
-# В задаче может быть несколько подзадач; правим каждую:
-for job in local_task.data:
-    job.df = job.df[job.df['label'] != 'person']
-
-# Собираем архив и отправляем обратно на сервер:
-updated_task = local_task.push()
-print(updated_task.url)
-```
-
 `push()` заменяет задачу на сервере: старая удаляется, новая создаётся из
-локальной копии. Возвращается уже новый серверный объект; старый `task`
-после этого устарел.
+локальной копии. Возвращается уже новый серверный объект; старый `task` после
+этого устарел.
 
 ### Изменить проект
-
-```python
-project = srv['Project 1']
-local_project = project.clone()
-
-# Перебираем задачи проекта и их подзадачи:
-for local_task in local_project.data:
-    for job in local_task.data:
-        job.df = job.df[job.df['label'] != 'person']
-
-updated_project = local_project.push()
-```
 
 По умолчанию проект отправляется по частям (`parted=True`): задачи
 восстанавливаются в существующем проекте, старые версии удаляются. Для
 небольших проектов можно отключить разбиение:
 
 ```python
+from cvat_srv import CVATSRV
+
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+project = srv['Project 1']
 local_project = project.clone(parted=False)
 ```
 
 ### Переставить кадры
 
 Если задача собрана из отдельных изображений, порядок можно задать по номерам
-в именах файлов:
-
-```python
-local_task = srv['Project 1']['Task 1'].clone()
-local_task.reorder_frames()
-local_task.push()
-```
-
-Явный порядок передаётся списком индексов:
-
-```python
-local_task.reorder_frames([2, 0, 1])
-```
-
-Метод работает только для задачи с одной подзадачей и несколькими файлами
-изображений. Для видео он не нужен.
+в именах файлов, вызвав `reorder_frames()` без аргументов. Явный порядок
+передаётся списком индексов, как в примере выше. Метод работает только для
+задачи с одной подзадачей и несколькими файлами изображений. Для видео он не
+нужен.
 
 ## 📦 Устройство задачи
 
 ```python
-local_task = srv['Project 1']['Task 1'].clone()
+from cvat_srv import CVATSRV
 
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+local_task = srv['Project 1']['Task 1'].clone()
 print(local_task.info['name'])      # имя задачи
 print(local_task.info['labels'])    # CVATLabels
 print(len(local_task.data))         # число подзадач
@@ -125,21 +103,17 @@ print(job.df.columns)               # схема разметки
 
 ## 💾 Локальные изменения
 
-### Сохранить изменения только локально
-
-```python
-local_task.push(local_only=True)
-```
-
-В этом случае архив и файлы разметки обновляются в распакованной папке, но на
-сервер ничего не отправляется. Полезно, чтобы забрать данные и обработать их
-другими инструментами.
+В режиме `local_only=True` обновляются только файлы разметки в распакованной
+папке: архив не пересобирается, на сервер ничего не отправляется. Полезно,
+чтобы забрать данные и обработать их другими инструментами.
 
 ## 🗑️ Очистка
 
-### Убрать временные файлы
-
 ```python
+from cvat_srv import CVATSRV
+
+srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
+local_task = srv['Project 1']['Task 1'].clone()
 local_task.rm_all_paths2remove()
 ```
 
@@ -155,5 +129,7 @@ local_task.rm_all_paths2remove()
   `push()` убедитесь, что используемые `label` объявлены в `info['labels']`.
 - `push()` пересоздаёт объект на сервере. Ссылки на старый объект и его `id`
   после отправки недействительны.
+- `reorder_frames()` без аргументов молча возвращает управление, если задача
+  не подходит; с явным списком она выбрасывает `ValueError`.
 - Временные папки удаляются деструктором; если процесс упал, их придётся
   удалить вручную.

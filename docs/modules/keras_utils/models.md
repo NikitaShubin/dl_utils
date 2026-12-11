@@ -47,10 +47,22 @@ print(shapes.input_shape, shapes.output_shape)
 
 ```python
 # Заменить голову и найти свёрточные слои
-from keras_utils import get_model_elements, layers, replace_head
+from keras_utils import (
+    get_all_layers,
+    get_model_elements,
+    layers,
+    models,
+    replace_head,
+)
 
+inp = layers.Input((32, 32, 3))
+features = layers.Conv2D(8, 3, padding='same')(inp)
+out = layers.Conv2D(2, 1)(features)
+model = models.Model(inp, out)
 model = replace_head(model, filters=10, activation='softmax')
+
 convs = get_model_elements(model, element_class=layers.Conv2D)
+print(len(convs), len(get_all_layers(model)))
 ```
 
 Данные и загрузчик описаны в разделе [«Данные»](data.md), метрики и
@@ -60,21 +72,9 @@ convs = get_model_elements(model, element_class=layers.Conv2D)
 
 ### Рассчитать размеры backbone-а
 
-```python
-from keras_utils import BackboneShapes
-
-shapes = BackboneShapes(
-    true_input_shape=(1200, 1600),
-    desirable_scale=1 / 1.6,
-    num_poolings=5,
-)
-
-print(shapes.input_shape)   # [736, 992]
-print(shapes.output_shape)  # [23, 31]
-```
-
 `BackboneShapes` подбирает входной размер так, чтобы после всех пулингов
-остались целые размеры, и считает размер выходной карты признаков.
+остались целые размеры, и считает размер выходной карты признаков. Пример с
+конкретными числами есть в разделе [«Примеры»](#-примеры).
 
 ### Взять backbone с предобработкой
 
@@ -113,31 +113,18 @@ print([f.shape for f in features])
 
 ### Собрать U-Net
 
-```python
-from keras_utils import UNet
-
-model = UNet(
-    backbone='MobileNetV3Large',
-    input_shape=(512, 512, 3),
-    out_filters=4,
-    feat_filters=16,
-    pool_filters=256,
-    dropout_rate=0.1,
-)
-model.summary()
-```
-
 `use_submodels=True` инкапсулирует backbone и голову в подмодели — удобно для
 квантизации. `activation='argmax'` возвращает номера классов вместо
 вероятностей; используйте это только на инференсе.
 
 `out_filters` — число классов, включая фон. В многоклассовом режиме оно должно
 совпадать с `num_classes` в [`SegDataLoader`](data.md), иначе форма one-hot
-маски не сойдётся с выходом модели. При `out_filters > 2` включается
-`softmax`, при `out_filters <= 2` — `sigmoid`; для бинарной сегментации берите
-`out_filters=1` и не задавайте `num_classes`. `out_filters=2` даёт два
-независимых `sigmoid`-канала, а не `softmax`-распределение, поэтому для пары
-«фон + объект» обычно используют бинарный режим.
+маски не сойдётся с выходом модели. При стандартном `activation='auto'` и
+`out_filters > 2` включается `softmax`, при `out_filters <= 2` — `sigmoid`;
+для бинарной сегментации берите `out_filters=1` и не задавайте `num_classes`.
+`out_filters=2` даёт два независимых `sigmoid`-канала, а не
+`softmax`-распределение, поэтому для пары «фон + объект» обычно используют
+бинарный режим.
 
 `input_shape` задаётся в порядке Keras: `(высота, ширина, каналы)`. Например,
 `(512, 512, 3)` — RGB-изображение 512×512. `SegDataLoader` уже отдаёт
@@ -147,22 +134,11 @@ model.summary()
 
 `UNet` собирает backbone через `backbone_with_preprop` с `trainable=False`, то
 есть по умолчанию веса заморожены. Чтобы дообучить backbone, разморозьте
-нужные слои и вызовите `recompile_model` — иначе Keras продолжит использовать
-старый граф обучения. Пример есть в разделе [«Обучение»](training.md).
+нужные слои и вызовите
+[`recompile_model`](training.md#перекомпилировать-после-разморозки) — иначе
+Keras продолжит использовать старый граф обучения.
 
 ### Собрать Deeplabv3+
-
-```python
-from keras_utils import Deeplabv3Plus
-
-model = Deeplabv3Plus(
-    backbone='MobileNetV3Large',
-    input_shape=(512, 512, 3),
-    out_filters=4,
-    en_lvl_4_dec=2,
-    spp_dilations=[0, 6, 12, 18],
-)
-```
 
 `en_lvl_4_dec` задаёт уровень низкоуровневой карты признаков для обходного
 пути. Отрицательное значение считается от конца списка признаков; `None`
@@ -170,15 +146,10 @@ model = Deeplabv3Plus(
 
 ### Заменить голову
 
-```python
-from keras_utils import replace_head
-
-model = replace_head(model, filters=10, activation='softmax')
-```
-
 Функция находит последний `Conv2D`, меняет число фильтров и активацию, а
 остальные слои замораживает. Если число фильтров совпадает, слой не
-пересобирается — меняется только активация.
+пересобирается — меняется только активация. Пример есть в разделе
+[«Примеры»](#-примеры).
 
 ### Фрактальная U-Net
 
@@ -194,20 +165,10 @@ model = make_fractal_unet('MobileNetV3Large', im_size=(256, 256))
 
 ## 🔍 Поиск слоёв
 
-### Найти слои по имени
-
-```python
-from keras_utils import get_all_layers, get_model_elements, layers
-
-convs = get_model_elements(model, element_class=layers.Conv2D)
-print(list(convs)[:5])
-
-all_layers = get_all_layers(model)
-```
-
-`get_model_elements` возвращает словарь `путь_индексов → слой` и умеет
-искать по части имени. `get_all_layers` разворачивает подмодели в плоский
-список.
+[`get_model_elements`](#-примеры) возвращает словарь `путь_индексов → слой` и
+умеет искать по части имени. [`get_all_layers`](#-примеры) разворачивает
+подмодели в плоский список. Пример с обоими функциями есть в разделе
+[«Примеры»](#-примеры).
 
 ## ⚠️ Ограничения
 
