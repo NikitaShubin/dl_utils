@@ -654,7 +654,8 @@ def get_related_files(file, images_only=False, as_manifest=False):
                              for resource in cur_resources]
 
             # Узнаём разрешение изображения:
-            width, height = Image.open(file).size
+            with Image.open(file) as image:
+                width, height = image.size
             # Работает быстрее, чем чтение всего содержимого в numpy-массив,
             # как в OpenCV.
 

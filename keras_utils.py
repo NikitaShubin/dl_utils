@@ -212,7 +212,7 @@ class SegDataLoader(keras.utils.Sequence):
 
         # В зависимости от флага drop_incomplete_batch ...
         # ... округляем в большую или меньшую сторону:
-        num = np.fix(num) if self.drop_incomplete_batch else np.ceil(num)
+        num = np.trunc(num) if self.drop_incomplete_batch else np.ceil(num)
 
         return int(num)
 

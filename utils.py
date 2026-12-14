@@ -486,8 +486,8 @@ def put_text_carefully(text         : 'Растеризируемый текст
         if textsize[dim] > imsize[dim]:
             resize_scale = min(resize_scale, imsize[dim] / textsize[dim])
     if resize_scale < 1.:
-        textsize = (np.fix(resize_scale * textsize[0]).astype(int),
-                    np.fix(resize_scale * textsize[1]).astype(int))
+        textsize = (np.trunc(resize_scale * textsize[0]).astype(int),
+                    np.trunc(resize_scale * textsize[1]).astype(int))
         text_img = cv2.resize(text_img, (textsize[1], textsize[0]))
 
     # Определяем координаты левого верхнего угла спрайта:
