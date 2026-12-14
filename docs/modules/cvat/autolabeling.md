@@ -1,5 +1,7 @@
 # 🤖 cvat: авторазметка
 
+[← Индекс cvat](README.md)
+
 Применение модели к готовой CVAT-задаче или к распакованному бекапу. Модель —
 любой вызываемый объект, который принимает RGB-кадр и возвращает датафрейм в
 формате CVAT или `None`.
@@ -26,7 +28,7 @@ with TemporaryDirectory() as tmp:
     cv2.imwrite(str(image), np.zeros((480, 640, 3), dtype=np.uint8))
     tasks = [[(None, str(image), {0: 0})]]
     annotated = tasks_auto_annottation(tasks, img2df, label='person')
-    print(len(annotated[0][0]))  # 1
+    print(len(annotated[0][0][0]))  # 1
 ```
 
 ```python

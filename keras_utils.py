@@ -15,13 +15,14 @@ else: raise ValueError(f'Неожиданное значение перемен�
 
 import signal
 import contextlib
+import sys
 import cv2
 import numpy as np
 import pandas as pd
 import tensorboard as tb
 from matplotlib import pyplot as plt
 
-from utils import a2hw, mpmap, obj2yaml, yaml2obj
+from utils import a2hw, cls, mpmap, obj2yaml, yaml2obj
 
 layers       = keras.layers
 losses       = keras.losses
@@ -31,6 +32,22 @@ backend      = keras.backend
 optimizers   = keras.optimizers
 callbacks    = keras.callbacks
 K            = keras.backend
+
+# Keras 3 перенёс операции в keras.ops, в Keras 2 они лежат в backend:
+ops          = getattr(keras, 'ops', None) or backend
+name_scope   = getattr(keras, 'name_scope', None) or backend.name_scope
+
+# В Keras 2 части операций нет в публичном API backend:
+if hasattr(ops, 'convert_to_tensor'):
+    convert_to_tensor = ops.convert_to_tensor
+    isnan             = ops.isnan
+else:
+    def convert_to_tensor(x, dtype=None):
+        x = np.asarray(x)
+        return backend.cast(x, dtype or x.dtype.name)
+
+    def isnan(x):
+        return backend.not_equal(x, x)
 
 
 class BackboneShapes:
@@ -233,8 +250,8 @@ class SegDataLoader(keras.utils.Sequence):
             inp, out = self.transforms(image=inp, mask=out).values()
 
         if self.num_classes:
-            out = keras.utils.to_categorical(out, num_classes=self.num_classes,
-                                             dtype='float32')
+            out = keras.utils.to_categorical(out, num_classes=self.num_classes)
+            out = out.astype('float32')
         else:
             out = out.astype('float32') / 255.
 
@@ -608,7 +625,7 @@ def global_pool_2D_with_bottleneck(inp            : 'Входной тензор
 
 # Res-блок:
 def res_block(inp, net, name='ResBlock'):
-    with keras.backend.name_scope(name):
+    with name_scope(name):
         return layers.Add()([inp, net(inp)])
 
 
@@ -980,11 +997,11 @@ def UNet(backbone        : 'Базовая модель для извлечен�
 
         # Argmax для прода, если каналов несколько:
         if outputs.shape[-1] > 1:
-            outputs = K.argmax(outputs, axis=-1)
+            outputs = ops.argmax(outputs, axis=-1)
 
         # Пороговая обработка для прода, если канал всего один:
         else:
-            outputs = K.cast(outputs > 0, 'int64')
+            outputs = ops.cast(outputs > 0, 'int64')
 
     # Сборка слоёв в итоговую модель:
     return keras.models.Model(inputs, outputs, name=name)
@@ -1098,11 +1115,11 @@ def Deeplabv3Plus(backbone         : 'Базовая модель для изв�
 
         # Argmax для прода, если каналов несколько:
         if out.shape[-1] > 1:
-            outputs = K.argmax(out, axis=-1)
+            outputs = ops.argmax(out, axis=-1)
 
         # Пороговая обработка для прода, если канал всего один:
         else:
-            outputs = K.cast(out > 0, 'int64')
+            outputs = ops.cast(out > 0, 'int64')
 
     else:
         raise ValueError(f'Неожиданная ф-ия активации: {activation}!')
@@ -1174,14 +1191,14 @@ def make_fractal_unet(backbone, im_size=(256, 256),
 
     out_filters = 16
 
-    size_before = backend.int_shape(out)
+    size_before = tuple(out.shape)
     gap_out = layers.GlobalAveragePooling2D(keepdims=True)(out)
     gmp_out = layers.    GlobalMaxPooling2D(keepdims=True)(out)
     gp_out = layers.Concatenate()([gap_out, gmp_out])
     gp_out = layers.Conv2D(out_filters, 1, use_bias=False)(gp_out)
     gp_out = layers.BatchNormalization()(gp_out)
     gp_out = layers.ReLU()(gp_out)
-    gp_out = layers.experimental.preprocessing.Resizing(*size_before[1:3], interpolation='bilinear')(gp_out)
+    gp_out = layers.Resizing(*size_before[1:3], interpolation='bilinear')(gp_out)
 
     out = layers.Conv2D(out_filters, 1, use_bias=False)(out)
     out = layers.BatchNormalization()(out)
@@ -1253,7 +1270,7 @@ class MaxFscore(keras.metrics.AUC):
 
             # Пороги хранятся не в keras.float, а в np.ndarray и их надо
             # сконвертировать:
-            th = keras.ops.convert_to_tensor(th, tp.dtype)
+            th = convert_to_tensor(th, tp.dtype)
 
         p = tp / (tp + fp)  # Точность при всех порогах
         r = tp / (tp + fn)  # Полнота  при всех порогах
@@ -1261,7 +1278,7 @@ class MaxFscore(keras.metrics.AUC):
         F = (1 + self.bs) * p * r / (self.bs * p + r)  # F-мера при всех порогах
 
         # Формируем маску, ислкючающую Nan-ы в F:
-        none_nan_mask = ~keras.ops.isnan(F)
+        none_nan_mask = ~isnan(F)
 
         # Строим маскированный вектор F-метрик:
         maskedF = F[none_nan_mask]
@@ -1275,7 +1292,7 @@ class MaxFscore(keras.metrics.AUC):
 
             # Находим индекс, соответствующий максимальной F-мере в
             # маскированном векторе:
-            ind = K.argmax(maskedF)
+            ind = ops.argmax(maskedF)
 
             # Получаем оптимальный порог:
             optTH = maskedTH[ind]
@@ -1289,7 +1306,7 @@ class MaxFscore(keras.metrics.AUC):
 
                 # Возвращаем две величины в виде комплексного числа, т.к. иначе
                 # они усреднятся Keras-ом:
-                return keras.ops.convert_to_tensor(maxF.numpy() + optTH.numpy() * 1j)
+                return convert_to_tensor(maxF.numpy() + optTH.numpy() * 1j)
                 # Приходится костылить через перевод в numpy, т.к пока конструктор ...
                 # ... комплексных чисел в keras не выведен в интерфейсную часть.
 
@@ -1299,7 +1316,7 @@ class MaxFscore(keras.metrics.AUC):
 
         # Если нужно только максимальное значение F-меры: 
         else:
-            return keras.ops.max(maskedF)
+            return ops.max(maskedF)
 
 
 class FBetaScore(keras.metrics.FBetaScore):
@@ -1666,12 +1683,9 @@ class AutoFinetune(callbacks.EarlyStopping):
     def on_epoch_end(self, epoch, logs=None):
         super().on_epoch_end(epoch, logs)
 
-        # Если указано нижнее значение скорости обучения:
-        if self.stop_on_lr_less_than:
-
-            # Останавливаем обучение, если порог уже преодалён:
-            if self.stop_on_lr_less_than and self.stop_on_lr_less_than > self._get_lr():
-                self.model.stop_training = True
+        # Останавливаем обучение, если порог скорости обучения уже преодолён:
+        if self.stop_on_lr_less_than and self.stop_on_lr_less_than > self._get_lr():
+            self.model.stop_training = True
 
         # Если пора переходить на этап точной настройки:
         if self.model.stop_training and self.is_pretrain:
@@ -1679,48 +1693,22 @@ class AutoFinetune(callbacks.EarlyStopping):
             # Меняем флаг этапа:
             self.is_pretrain = False
 
-            # Подготовка состояний модели:
-            self.model.trainable = True # Размораживаем всю модель
-
-            # Повторная компиляция модели с повторным созданием ф-ии обучения:
+            # Размораживаем всю модель и пересобираем граф обучения:
+            self.model.trainable = True
             recompile_model(self.model, make_train_function=True)
-            # Нужно для фиксации разморозки весов.
 
-            # Если указано нижнее значение скорости обучения:
-            if self.stop_on_lr_less_than:
+            # Возвращаем флаг остановки и состояние колбека в исходное:
+            self.model.stop_training = False
+            self.on_train_begin()
+            self.start_from_epoch += epoch
 
-                # Останавливаем обучение, если порог уже преодалён:
-                solt = self.stop_on_lr_less_than
-                if solt and solt > self._get_lr():
-                    self.model.stop_training = True
+            # Запускаем внешнюю ф-ию, если она задана:
+            if self.do_on_restart:
+                self.do_on_restart()
 
-            # Если пора переходить на этап точной настройки:
-            if self.model.stop_training and self.is_pretrain:
-
-                # Меняем флаг этапа:
-                self.is_pretrain = False
-
-                # Подготовка состояний модели:
-                self.model.trainable = True  # Размораживаем всю модель
-                print('!' * 100)
-                print('Перекомпиляция!!!!!')
-                print('!' * 100)
-                self.model.compile_from_config(
-                    self.model.get_compile_config())  # Повторная компиляция модели с прежними параметрами
-                self.model.make_train_function()      # Повторное создание ф-ии обучения
-
-                # Подготовка состояний обучения:
-                self.model.stop_training = False  # Возвращяем флаг остановки обучения в исходное состояние
-                self.on_train_begin()             # Повторно инициируем часть внутренних переменных
-                self.start_from_epoch += epoch    # Сдвигаем начало работы вправо на число пройденных эпох
-
-                # Запуск внешней ф-ии, если она задана:
-                if self.do_on_restart:
-                    self.do_on_restart()
-
-                # Меняем скорость обучения, если надо:
-                if self.lr_on_finetune:
-                    backend.set_value(self.model.optimizer.lr, self.lr_on_finetune)
+            # Меняем скорость обучения, если надо:
+            if self.lr_on_finetune:
+                self.model.optimizer.learning_rate.assign(self.lr_on_finetune)
 
 
 class EndToEndEarlyStopping(callbacks.EarlyStopping):
@@ -1732,15 +1720,17 @@ class EndToEndEarlyStopping(callbacks.EarlyStopping):
     def on_train_begin(self, logs=None):
 
         # Фиксируем лучшие значения метрики и весов:
-        best = self.best if hasattr(self, 'best') else None
-        best_weights = self.best_weights if hasattr(self, 'best_weights') else None
+        best = getattr(self, 'best', None)
+        best_weights = getattr(self, 'best_weights', None)
 
         # Выполняем оригинальный метод:
         super().on_train_begin(logs)
 
-        # Восстанавливаем зафиксированные лучшие значения метрики и весов:
-        self.best = best
-        self.best_weights = best_weights
+        # Восстанавливаем зафиксированные значения после первого запуска:
+        if best is not None:
+            self.best = best
+        if best_weights is not None:
+            self.best_weights = best_weights
 
 
 # Мягкий выход из программы (без вывода ошибок):
@@ -2045,8 +2035,8 @@ class Distiller(keras.Model):
         student_loss = self.student_loss_fn(y, y_pred)
 
         distillation_loss = self.distillation_loss_fn(
-            keras.backend.softmax(teacher_pred / self.temperature, axis=1),
-            keras.backend.softmax(y_pred / self.temperature, axis=1),
+            ops.softmax(teacher_pred / self.temperature, axis=1),
+            ops.softmax(y_pred / self.temperature, axis=1),
         ) * (self.temperature**2)
 
         loss = self.alpha * student_loss + (1 - self.alpha) * distillation_loss

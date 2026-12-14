@@ -3,8 +3,9 @@
 Чтение и запись видео, конвейеры покадровой обработки, готовые фильтры,
 перепаковка битых файлов и геометрические искажения по оптическому потоку.
 
-Примеры используют локальные файлы `data/video.mp4` и `data/broken.mp4`;
-подставьте свои пути.
+Примеры используют локальные файлы и папки `data/`: `video.mp4`,
+`broken.mp4`, `part_1.mp4`, `part_2.mp4`, `frame.jpg`, `raw/`, `videos/`.
+Подставьте свои пути.
 
 **Зависимости:** `opencv-python`, `numpy`, `scipy`, `scikit-image`, `av`,
 `tqdm`, [`utils.py`](utils/README.md).
@@ -57,7 +58,8 @@ for frame in frames:
 
 `VideoGenerator` собирает одну последовательность из видео, изображений и
 списков изображений. `len(frames)` возвращает общее число кадров, `frames[i]` —
-кадр по номеру. `frame_ranges` ограничивает диапазон кадров каждого файла.
+кадр по номеру. `frame_ranges` ограничивает диапазон для видео и списков
+изображений; для одиночного изображения параметр не применяется.
 
 ## 💾 Запись
 
@@ -86,21 +88,24 @@ print(kept, dropped)
 
 Функция копирует пакеты без пересжатия и выбрасывает те, которые декодер не
 может превратить в кадр. Она возвращает числа сохранённых и выброшенных
-пакетов, не переносит аудио и при несовпадении счётчиков удаляет результат и
-бросает `RuntimeError`. `full_check=True` (по умолчанию) заново проверяет
-готовый файл; `rm_source=True` удаляет исходник только после успешной записи.
+пакетов и не переносит аудио. При несовпадении счётчиков функция бросает
+`RuntimeError` до перепаковки; если ошибка возникает после начала записи или
+при `full_check`, неполный результат удаляется. `full_check=True` (по
+умолчанию) заново проверяет готовый файл; `rm_source=True` удаляет исходник
+только после успешной записи.
 
 ### Пересжать в mp4
 
 ```python
 from video_utils import recomp2mp4
 
-recomp2mp4('results/tmp.avi', 'results/final.mp4', rm_source=False)
+recomp2mp4('data/video.mp4', 'results/final.mp4', rm_source=False)
 ```
 
 `recomp2mp4` пересжимает видео в H.264. По умолчанию `rm_source=True`, то есть
 исходный файл удаляется после успешного пересжатия. При ошибке целевой файл
-удаляется, а функция бросает `OSError`.
+удаляется, а функция бросает `OSError`; если `ffmpeg` завершился успешно, но
+файл не создан, — `NotImplementedError`.
 
 ### Пересжать папку видео
 
@@ -131,9 +136,9 @@ pipeline.convert('data/video.mp4', 'results/preview.mp4', step=2)
 ```
 
 `step=2` обрабатывает каждый второй кадр. Строки в списке — синонимы готовых
-фильтров, числа — пороги бинаризации. Вложенные списки разворачиваются.
-`Pipeline.convert` пишет временный `*_tmp.avi` и по умолчанию пересжимает его в
-mp4.
+фильтров, целые числа — пороги бинаризации; дробные числа не принимаются.
+Вложенные списки разворачиваются. `Pipeline.convert` пишет временный
+`*_tmp.avi` и по умолчанию пересжимает его в mp4.
 
 ### Применить фильтр к папке
 
@@ -143,7 +148,8 @@ from video_utils import Resize, apply2video
 apply2video(Resize(512), 'data/videos', 'results/videos', step=1)
 ```
 
-Если `inp_file` — папка, обрабатываются все файлы верхнего уровня. `skip_existed=True`
+Если `inp_file` — папка, она обходится рекурсивно: обрабатываются и файлы, и
+вложенные папки. `skip_existed=True`
 пропускает уже готовые файлы, `rescale=True` масштабирует кадры до целевого
 размера. Фильтр получает кадры в RGB.
 
@@ -182,6 +188,63 @@ print(pipeline(frame).shape)  # (480, 640, 3)
 `CompareFiltersWithTarget` собирают отладочные коллажи для сравнения
 фильтров.
 
+Преобразовать тип и масштаб:
+
+```python
+import numpy as np
+from video_utils import AsType, ResizeAndRestore
+
+frame = np.zeros((240, 320, 3), dtype=np.uint8)
+as_float = AsType('float32')(frame)
+restored = ResizeAndRestore(128, lambda x: x)(frame)
+```
+
+Собрать коллаж:
+
+```python
+import numpy as np
+from video_utils import Concat, Res, Resize
+
+frame = np.zeros((240, 320, 3), dtype=np.uint8)
+side_by_side = Res(Resize((240, 160)))(frame)
+collage = Concat([Resize((240, 160)), Resize((240, 80))])(frame)
+```
+
+Сохранить последние кадры и применить модель:
+
+```python
+import numpy as np
+from video_utils import KerasModel, StoreLastFrames
+
+frame = np.zeros((240, 320, 3), dtype=np.uint8)
+
+class IdentityModel:
+    stateful = False
+    def predict(self, x, verbose=0):
+        return x
+
+last_frames = StoreLastFrames(3)(frame)
+prediction = KerasModel(IdentityModel())(frame)
+```
+
+Сравнить фильтры и раскрасить сегментацию:
+
+```python
+import numpy as np
+from video_utils import (
+    CompareFiltersWithTarget, CompareTwoFilters, DrawSemanticSegments,
+)
+
+frame = np.zeros((240, 320, 3), dtype=np.uint8)
+segments = DrawSemanticSegments(num_classes=3)(
+    np.zeros((240, 320), dtype=np.uint8)
+)
+comparison = CompareTwoFilters(lambda x: 255 - x, lambda x: x)(frame)
+with_target = CompareFiltersWithTarget([lambda x: 255 - x])(
+    np.vstack([frame, frame])
+)
+```
+
 Для повторяемых аугментаций используйте `StreamRandomCrop` и
 `StreamRandomFlip`: они меняют параметры только при сбросе или смене размера
 кадра.
@@ -218,12 +281,19 @@ import numpy as np
 from video_utils import OptFlow
 
 frames = [np.zeros((120, 160, 3), dtype=np.uint8) for _ in range(3)]
-flows = OptFlow().seq_flows(frames, num_procs=1)
+flows = OptFlow().seq_flows(frames, cum_sum=False, num_procs=1)
 restored = OptFlow().apply_flows2img(flows, frames[0])
 ```
 
-`seq_flows` по умолчанию накапливает потоки относительно первого кадра;
-`cum_sum=False` оставляет потоки между соседними кадрами.
+`seq_flows` по умолчанию накапливает потоки относительно первого кадра и
+возвращает `len(frames)` потоков, включая нулевой для первого кадра. Такой
+список не подходит для `apply_flows2img`: она применяет каждый поток к
+предыдущему кадру. Передайте `cum_sum=False` — тогда останется
+`len(frames)-1` потоков между соседними кадрами, и восстановление
+приблизительно совпадёт с исходной последовательностью: Farneback даёт
+приближённый поток, ошибки заметны у границ и в областях ненадёжного потока.
+Накопленный поток можно применить к первому кадру отдельно через
+`apply_flow2img`.
 
 ## 🎲 Повторяемое искажение
 
@@ -255,10 +325,14 @@ warped_mask = distort(mask, mask_mode=True)
   переносится.
 - `apply2video` по умолчанию берёт абсолютные пути автора, если не передан
   `inp_file`; всегда указывайте источник явно.
-- `clean_remux` не переносит аудио и при любом несовпадении счётчиков удаляет
-  целевой файл.
+- `clean_remux` не переносит аудио; при несовпадении счётчиков бросает
+  `RuntimeError` до перепаковки, а неполный результат удаляет только при
+  ошибке записи или проверки. Если валидных пакетов нет, выходной файл не
+  создаётся, а функция возвращает `(0, число битых)`.
 - `recomp2mp4` и `convert_videos` по умолчанию удаляют исходные файлы.
-- `ImDistort` использует интерполяцию высокого порядка; для масок передавайте
-  `mask_mode=True`, иначе появятся промежуточные значения.
+- `ImDistort` использует интерполяцию высокого порядка. `mask_mode=True`
+  округляет координаты; для `bool` и целочисленных масок этого достаточно,
+  для `float`-масок передавайте ещё `order=0`, иначе появятся промежуточные
+  значения.
 - `OptFlow.seq_flows` использует [`mpmap`](utils/parallel.md); в ноутбуке
   передавайте `num_procs=1`, иначе нужен `if __name__ == '__main__':`.

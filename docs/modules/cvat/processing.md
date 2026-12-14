@@ -1,5 +1,7 @@
 # ⚙️ cvat: постобработка разметки
 
+[← Индекс cvat](README.md)
+
 Интерполяция, разбиение по сценам, склейка многоконтурных объектов, обрезка
 и вспомогательные операции над задачами.
 
@@ -28,7 +30,7 @@ df = add_row2df(
     type='rectangle', points=[200, 200, 400, 400],
 )
 cropped = crop_df_labels(df, bbox=[100, 100, 300, 300], area_part_th=0.2)
-print(cropped.loc[0, 'points'].tolist())  # [100.0, 100.0, 200.0, 200.0]
+print(cropped.loc[0, 'points'].tolist())  # [100, 100, 200, 200]
 ```
 
 ```python
@@ -123,8 +125,8 @@ print(len(clean))  # 1
 ```python
 from cvat import add_row2df, drop_unlabeled_frames, new_df
 
-df = add_row2df(new_df(), label='car', frame=0, true_frame=0)
-tasks = [[(df, 'video.mp4', {0: 0, 1: 10})]]
+df = add_row2df(new_df(), label='car', frame=0, true_frame=10)
+tasks = [[(df, 'video.mp4', {0: 10, 1: 20})]]
 filtered = drop_unlabeled_frames(tasks)
 print(sorted(filtered[0][0][2]))  # [0]
 ```
@@ -168,7 +170,9 @@ print(closed[['frame', 'outside']].to_dict('records'))
 
 Функция ставит `outside=True` в кадре после последнего видимого объекта,
 вместо интерполяции до следующего ключевого кадра. Входной датафрейм не должен
-содержать строк с `outside=True`: функция проверяет это утверждением.
+содержать строк треков с `outside=True`: для них функция проверяет это
+утверждением. Строки-формы (`track_id=None`) не проверяются и не
+обрабатываются.
 
 Для авторазметки есть обёртки `autofix_subtask(subtask)` и
 `hide_skipped_objects_in_subtask(subtask)`: они применяют `autofix_df` и
@@ -201,9 +205,10 @@ processed = apply_mask_processing2df(
 
 ### Обрезать разметку
 
-`crop_df_labels` приводит все фигуры к обрамляющим прямоугольникам, обрезает
-их по `bbox` и оставляет строки, у которых сохранилась достаточная доля
-площади. Результат всегда имеет тип `rectangle`.
+`crop_df_labels` приводит к обрамляющим прямоугольникам `rectangle`,
+`polygon`, `polyline` и `ellipse`, обрезает их по `bbox` и оставляет строки,
+у которых сохранилась достаточная доля площади. Результат всегда имеет тип
+`rectangle`.
 
 ### Разрезать на тайлы
 
@@ -225,17 +230,15 @@ processed = apply_mask_processing2df(
 
 ## ⚠️ Ограничения
 
-- `interpolate_df` требует полный `true_frames`; пропуски приведут к неверным
-  индексам.
+- `interpolate_df` требует полный `true_frames`; пропуск кадра приводит к
+  `KeyError`.
 - Разбиение по сценам рассчитано на метки `scene-start`/`scene-finish`; другие
   имена игнорируются.
-- `drop_label_duplicates_in_task` и `drop_label_duplicates_in_tasks` падают на
-  словаре `attribs`; `cvat_backups2tasks` из-за этого не завершает обработку
-  непустого бекапа.
 - `subtask_shapes2tracks` и `bidirectional_subtask_shapes2tracks` содержат
   ошибку вызова `get_column_ind` и не работают.
 - `apply_mask_processing2df` проверяет только число масок, но не их порядок.
 - `split_image_and_labels2tiles` не дедуплицирует объекты на пересечениях
   тайлов.
 - `crop_df_labels` теряет исходный тип фигуры: все результаты становятся
-  прямоугольниками.
+  прямоугольниками. `points` и `tag` не поддерживаются: для них функция
+  бросает `ValueError`.

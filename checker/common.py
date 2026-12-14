@@ -241,7 +241,7 @@ def _collect_git(  # noqa: PLR0913, PLR0917 - параметры корня и g
     git: str | None,
     report_: report.Reporter,
 ) -> None:
-    """Сбор только закоммиченных файлов через git ls-files."""
+    """Сбор файлов из индекса git через git ls-files -c."""
     if git is None:
         report_.error(f'--git-only требует git-репозиторий, а цель вне его: {abs_path}')
         sys.exit(1)

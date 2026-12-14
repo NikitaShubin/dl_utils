@@ -1,5 +1,7 @@
 # 💾 utils: сериализация
 
+[← Индекс utils](README.md)
+
 JSON и YAML в одну строку, плюс `ManyToOne` — словарь с обратным индексом для
 классификаторов и справочников.
 
@@ -38,21 +40,19 @@ from utils import obj2json
 obj2json({'labels': ['car', 'person']}, 'labels.json', compact=True)
 ```
 
-## 🏷️ Классификатор
+## 📇 Классификатор
 
 ### Классификатор «многие к одному»
 
 `ManyToOne` хранит соответствие `ключ → значение` и умеет отдавать обратный
-индекс `значение → [ключи]`. Инициализация из обратного словаря требует
-явного типа:
+индекс `значение → [ключи]`. Инициализация из обратного словаря работает без
+явного типа: при `type='auto'` словарь, все значения которого — списки,
+кортежи или множества, распознаётся как `one2many`:
 
 ```python
 from utils import ManyToOne
 
-classes = ManyToOne(
-    {'vehicle': ['car', 'bus'], 'animal': ['cat']},
-    type='one2many',
-)
+classes = ManyToOne({'vehicle': ['car', 'bus'], 'animal': ['cat']})
 print(classes['bus'])  # vehicle
 ```
 
@@ -66,14 +66,14 @@ from utils import ManyToOne
 
 classes = ManyToOne({'car': 'vehicle', 'bus': 'vehicle', 'cat': 'animal'})
 
-classes.save('classes.yaml')                   # vehicle: [car, bus]
-classes.save('classes.json', type='many2one')  # car: vehicle
+classes.save('classes.yaml')                   # обратный словарь
+classes.save('classes.json', type='many2one')  # прямой словарь
 ```
 
 Обратное чтение — обычный конструктор: тип определяется автоматически по
 структуре файла.
 
-## 🕸️ Связи
+## 🕸 Связи
 
 ```python
 from utils import ManyToOne

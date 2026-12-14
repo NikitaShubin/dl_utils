@@ -71,89 +71,89 @@ docker/restart.sh
 
 ### 🛠️ Утилиты общего назначения
 
-- **[utils.py](docs/modules/utils/README.md "Перейти к документации")**:
+- **[`utils.py`](docs/modules/utils/README.md "Перейти к документации")**:
   файлы, изображения и видео, параллельная обработка, сериализация, тайминг
   и диагностика
-- **[ipy_utils.py](docs/modules/ipy_utils.md "Перейти к документации")**:
+- **[`ipy_utils.py`](docs/modules/ipy_utils.md "Перейти к документации")**:
   виджеты и интерактив для
   [Jupyter](https://jupyter.org "Перейти на официальный сайт")
-- **[ollm_utils.py](docs/modules/ollm_utils.md "Перейти к документации")**:
+- **[`ollm_utils.py`](docs/modules/ollm_utils.md "Перейти к документации")**:
   клиенты
   [Ollama](https://ollama.com "Перейти на официальный сайт")-серверов
 
 ### 📷 Техническое зрение (CV)
 
-- **[cv_utils.py](docs/modules/cv_utils.md "Перейти к документации")**:
+- **[`cv_utils.py`](docs/modules/cv_utils.md "Перейти к документации")**:
   боксы, маски, NMS, геометрия и визуализация аннотаций
-- **[video_utils.py](docs/modules/video_utils.md "Перейти к документации")**:
+- **[`video_utils.py`](docs/modules/video_utils.md "Перейти к документации")**:
   чтение, обработка и сохранение видео, оптический поток
-- **[alb_utils.py](docs/modules/alb_utils.md "Перейти к документации")**:
+- **[`alb_utils.py`](docs/modules/alb_utils.md "Перейти к документации")**:
   аугментации на базе
   [Albumentations](https://albumentations.ai "Перейти на официальный сайт")
-- **[ul_utils.py](docs/modules/ul_utils.md "Перейти к документации")**:
+- **[`ul_utils.py`](docs/modules/ul_utils.md "Перейти к документации")**:
   инференс и трекинг
   [Ultralytics](https://www.ultralytics.com "Перейти на официальный сайт")
   YOLO
-- **[yolo.py](docs/modules/yolo.md "Перейти к документации")**:
+- **[`yolo.py`](docs/modules/yolo.md "Перейти к документации")**:
   экспорт задач и бекапов в YOLO-датасет
-- **[seg.py](docs/modules/seg.md "Перейти к документации")**:
+- **[`seg.py`](docs/modules/seg.md "Перейти к документации")**:
   фильтры масок и сегментационные датасеты
-- **[boxmot_utils.py](docs/modules/boxmot_utils.md "Перейти к документации")**:
+- **[`boxmot_utils.py`](docs/modules/boxmot_utils.md "Перейти к документации")**:
   трекеры
   [BoxMOT](https://github.com/mikel-brostrom/boxmot "Перейти к репозиторию")
 
-### ⚙️ Авторазметка
+### 🤖 Авторазметка
 
-- **[samal.py](docs/modules/samal.md "Перейти к документации")**:
+- **[`samal.py`](docs/modules/samal.md "Перейти к документации")**:
   автоматическая сегментация изображений с
   [SAM](https://github.com/facebookresearch/segment-anything "Перейти к репозиторию")
-- **[sam2al.py](docs/modules/sam2al.md "Перейти к документации")**:
+- **[`sam2al.py`](docs/modules/sam2al.md "Перейти к документации")**:
   интерактивная сегментация видео с
   [SAM 2](https://github.com/facebookresearch/sam2 "Перейти к репозиторию")
-- **[sam3al.py](docs/modules/sam3al.md "Перейти к документации")**:
+- **[`sam3al.py`](docs/modules/sam3al.md "Перейти к документации")**:
   загрузка весов SAM 3.1
-- **[gdinoal.py](docs/modules/gdinoal.md "Перейти к документации")**:
+- **[`gdinoal.py`](docs/modules/gdinoal.md "Перейти к документации")**:
   открытая детекция по текстовым запросам с
   [Grounding DINO](https://github.com/IDEA-Research/GroundingDINO "Репозиторий")
 
-### 🏷️ Работа с CVAT
+### 🖍️ Работа с CVAT
 
-- **[cvat.py](docs/modules/cvat/README.md "Перейти к документации")**:
+- **[`cvat.py`](docs/modules/cvat/README.md "Перейти к документации")**:
   набор утилит для оффлайн-работы с
   [CVAT](https://www.cvat.ai "Перейти на официальный сайт")-данными
-- **[cvat_srv.py](docs/modules/cvat_srv/README.md "Перейти к документации")**:
+- **[`cvat_srv.py`](docs/modules/cvat_srv/README.md "Перейти к документации")**:
   набор утилит для онлайн-работы с серверами
   [CVAT](https://docs.cvat.ai/docs/api_sdk/sdk/ "Перейти к документации SDK")
   (API-клиент)
-- **[labels.py](docs/modules/labels.md "Перейти к документации")**:
+- **[`labels.py`](docs/modules/labels.md "Перейти к документации")**:
   метки и суперметки из Excel, CSV и TSV; шаблоны
   [меток](labels_template.xlsx "Скачать шаблон") и
   [суперметок](superlabels_template.xlsx "Скачать шаблон")
 
-### 🤖 Глубокое обучение
+### 🎓 Глубокое обучение
 
-- **[pt_utils.py](docs/modules/pt_utils.md "Перейти к документации")**:
+- **[`pt_utils.py`](docs/modules/pt_utils.md "Перейти к документации")**:
   устройство, датасет и слои
   [PyTorch](https://pytorch.org "Перейти на официальный сайт")
-- **[keras_utils.py](docs/modules/keras_utils/README.md "Перейти к документации")**:
+- **[`keras_utils.py`](docs/modules/keras_utils/README.md "Перейти к документации")**:
   модели, слои, метрики и колбеки
   [Keras](https://keras.io "Перейти на официальный сайт")
-- **[tf_utils.py](docs/modules/tf_utils.md "Перейти к документации")**:
+- **[`tf_utils.py`](docs/modules/tf_utils.md "Перейти к документации")**:
   инициализация
   [TensorFlow](https://www.tensorflow.org "Перейти на официальный сайт")
   и `tf.data`-конвейеры
-- **[tfmot_utils.py](docs/modules/tfmot_utils.md "Перейти к документации")**:
+- **[`tfmot_utils.py`](docs/modules/tfmot_utils.md "Перейти к документации")**:
   квантизация и прунинг TensorFlow с помощью
   [tfmot](https://www.tensorflow.org/model_optimization "Перейти к документации")
-- **[ml_utils.py](docs/modules/ml_utils.md "Перейти к документации")**:
+- **[`ml_utils.py`](docs/modules/ml_utils.md "Перейти к документации")**:
   общие ML-функции: метрики и обработка данных
-- **[onnx_utils.py](docs/modules/onnx_utils.md "Перейти к документации")**:
+- **[`onnx_utils.py`](docs/modules/onnx_utils.md "Перейти к документации")**:
   конвертация, квантизация и инференс
   [ONNX](https://onnx.ai "Перейти на официальный сайт")-моделей
 
 <!-- markdownlint-disable MD033 -->
 <details>
-<summary>🔄 Зависимости модулей</summary>
+<summary>🕸 Зависимости модулей</summary>
 
 Граф — транзитивная редукция: нарисованное ребро `A → B` означает, что `A`
 импортирует `B`, но часть прямых импортов не рисуется, если до `B` есть
@@ -166,7 +166,8 @@ docker/restart.sh
 `video_utils.py` и `utils.py`.
 
 ```mermaid
-%%{init: {"flowchart":{"defaultRenderer":"elk"},"elk":{"lineHops":false}}}%%
+%%{init: {"flowchart": {"defaultRenderer": "elk", "curve": "basis"}}}%%
+%%{init: {"elk": {"lineHops": false}}}%%
 graph RL
     node_0[utils];
     node_1[pt_utils];
@@ -224,7 +225,8 @@ graph RL
     node_22 --> node_15;
 ```
 
-Граф собирается по фактическим импортам:
+Граф собирается по фактическим импортам; как его обновить — в разделе
+[«Граф зависимостей»](docs/development.md#-граф-зависимостей).
 
 ```python
 from utils import draw_repo_dependency_graph
@@ -249,12 +251,13 @@ draw_repo_dependency_graph()
 - **[`repo2context.sh`](repo2context.sh "Перейти к файлу")**: сборка контекста
   для LLM из заданной папки с текстовыми файлами
 - **[`check-py.sh`](docs/check-py.md "Перейти к документации")**: проверка
-  качества Python-кода любого проекта (pytest с покрытием, ruff format/check
-  и mypy); по умолчанию правила берутся из `dl_utils`, `-p` — из проекта
+  качества Python-кода любого проекта (`pytest` с покрытием,
+  `ruff format`/`check` и `mypy`); по умолчанию правила берутся из `dl_utils`,
+  `-p` — из проекта
 - **[`check-infra.sh`](docs/check-infra.md "Перейти к документации")**: линтинг
-  инфраструктурных файлов любого проекта: docker-compose (dclint),
-  `Dockerfile`/`*.Dockerfile` (hadolint), shell-скрипты (shellcheck),
-  Markdown (markdownlint); `-p` включает правила проекта
+  инфраструктурных файлов любого проекта: docker-compose (`dclint`),
+  `Dockerfile`/`*.Dockerfile` (`hadolint`), shell-скрипты (`shellcheck`),
+  Markdown (`markdownlint`); `-p` включает правила проекта
 - **[`check.sh`](docs/check.md "Перейти к документации")**: комбинированная
   проверка (`check-py.sh` + `check-infra.sh`); аргументы передаются обоим
   скриптам
@@ -284,7 +287,7 @@ draw_repo_dependency_graph()
 
 ## ❓ FAQ
 
-- Почему не pip-пакет? — [Идеология
+- Почему не `pip`-пакет? — [Идеология
   репозитория](docs/about.md#-почему-не-pip-пакет).
 - Почему нет `requirements.txt`? — [Идеология
   репозитория](docs/about.md#-почему-нет-requirementstxt).

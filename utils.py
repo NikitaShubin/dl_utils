@@ -407,7 +407,7 @@ def draw_mask_on_image(mask, img=None, color=None, alpha=1.):
         if alpha == 1.:
             return mask.copy()
         else:
-            return (mask * alpha).astype(mask)
+            return (mask * alpha).astype(mask.dtype)
 
     # Если цвет не задан, то берём маскимально допустимое значение
     # яркости маски:
@@ -3725,9 +3725,13 @@ class DelayedInit:
             kwargs = kwargs | self.kwargs_func(*self.kwargs_func_args,
                                                **self.kwargs_func_kwargs)
 
-        # Получаем экземпляр нужный класса:
-        delayed_obj = getattr(self.DelayedClass,
-                              self.init_method)(*args, **kwargs)
+        # Получаем экземпляр нужного класса:
+        if self.init_method == '__init__':
+            # Конструктор вызывается как конструктор, а не как метод класса:
+            delayed_obj = self.DelayedClass(*args, **kwargs)
+        else:
+            delayed_obj = getattr(self.DelayedClass,
+                                  self.init_method)(*args, **kwargs)
 
         # Выполняем подмену экземпляра класса со всеми его атрибутами:
         self.__class__ = self.DelayedClass

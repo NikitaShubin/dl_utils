@@ -1,8 +1,7 @@
 # 📥 sam3al.py — загрузка SAM 3.1
 
-Пока модуль отвечает только за скачивание весов SAM 3.1 с ModelScope.
-Инференс SAM3 живёт в ноутбуке [SAM3.ipynb](../../PreAnnotation/SAM3.ipynb)
-и использует Ultralytics; обёртка в этом модуле появится позже.
+Модуль скачивает веса SAM 3.1 с ModelScope. Инференс SAM3 живёт в ноутбуке
+[SAM3.ipynb](../../PreAnnotation/SAM3.ipynb) и использует Ultralytics.
 
 **Зависимости:** `modelscope` (опционально), `clip`,
 [`utils.py`](utils/README.md).
@@ -16,6 +15,7 @@ from pathlib import Path
 from sam3al import download_sam3
 
 model_path = download_sam3(Path.home() / 'models')
+print(model_path)  # абсолютный путь к файлу модели
 ```
 
 ```bash
@@ -26,15 +26,6 @@ python sam3al.py
 ## ⬇️ Модель
 
 ### Скачать модель
-
-```python
-from pathlib import Path
-
-from sam3al import download_sam3
-
-model_path = download_sam3(Path.home() / 'models')
-print(model_path)  # .../models/sam3.1_multiplex.pt
-```
 
 Если путь заканчивается на `.pt`, он считается именем файла. Иначе это папка,
 в которую добавляется `sam3.1_multiplex.pt`. Существующий файл не
@@ -54,6 +45,5 @@ print(model_path)  # .../models/sam3.1_multiplex.pt
   возвращается как есть.
 - Во время скачивания рядом создаётся временная папка `.temp_download`, она
   удаляется после перемещения файла.
-- Модуль ещё не предоставляет инференс. Готовый сценарий — `SAM3.ipynb`; для
-  разметки без SAM3 используйте [sam2al.py](sam2al.md) или
-  [samal.py](samal.md).
+- Инференса в модуле нет. Готовый сценарий — `SAM3.ipynb`; для разметки без
+  SAM3 используйте [sam2al.py](sam2al.md) или [samal.py](samal.md).

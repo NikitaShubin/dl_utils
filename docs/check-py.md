@@ -1,21 +1,31 @@
-# 🐍 Проверка Python: check-py.sh
+# 🐍 check-py.sh: проверка Python
 
 Конвейер: `pytest` с покрытием, затем `ruff format → ruff check → mypy` по
 основным файлам и отдельно по тестам.
 
 ## 🚀 Примеры
 
+Проверить весь проект:
+
 ```bash
-# Проверить весь проект
 /path/to/dl_utils/check-py.sh ~/my_project
+```
 
-# Проверить один файл
+Проверить один файл:
+
+```bash
 ./check-py.sh cvat.py
+```
 
-# Проверить ноутбук
+Проверить ноутбук:
+
+```bash
 ./check-py.sh Template.ipynb
+```
 
-# Включить правила проверяемого проекта
+Включить правила проверяемого проекта:
+
+```bash
 cd ~/my_project
 /path/to/dl_utils/check-py.sh -p .
 ```

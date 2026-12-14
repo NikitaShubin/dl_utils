@@ -5,7 +5,8 @@
 
 **Зависимости:** `keras` (или `tf_keras`, `tf.keras`, `tfmot` — см. ниже),
 `tensorflow` — для вариантов на его основе, `numpy`, `tensorboard`,
-`matplotlib`, `pandas`, `opencv-python`, [`utils.py`](../utils/README.md).
+`matplotlib`, `pandas`, `opencv-python`, `albumentations` — для примеров
+аугментации, [`utils.py`](../utils/README.md).
 
 ## 🚀 Примеры
 
@@ -23,6 +24,11 @@ from keras_utils import UNet
 `keras_utils`; позже она не перечитывается. [`tfmot_utils`](../tfmot_utils.md)
 выставляет её при импорте, если `keras_utils` ещё не загружен.
 
+В примере ниже изображения в `inp/` и `out/` должны быть 512×512: загрузчик
+не меняет размер, а `UNet` собран под такой вход. Для другой модели размер
+изображений должен совпадать с её `input_shape`. Для `MobileNetV3Large` нужны
+веса ImageNet — интернет или заранее скачанный кэш.
+
 ```python
 # Собрать и обучить U-Net на датасете inp/out
 from keras_utils import SegDataLoader, UNet
@@ -38,13 +44,9 @@ model.compile(optimizer='adam', loss='categorical_crossentropy')
 model.fit(train_loader, epochs=20)
 ```
 
-`out_filters` — число классов, включая фон. В многоклассовом режиме оно должно
-совпадать с `num_classes` загрузчика. При стандартном `activation='auto'` и
-`out_filters > 2` выходная активация `softmax`, иначе `sigmoid`; для бинарной
-сегментации берите `out_filters=1`,
-`binary_crossentropy` и не задавайте `num_classes`. В бинарном режиме маска
-хранится как `0/255`, а не `0/1`. Загрузчик описан в разделе
-[«Данные»](data.md), архитектуры — в [«Модели»](models.md).
+Число классов и режим активации задаёт `out_filters`; подробности — в
+[«Моделях»](models.md#собрать-u-net). Загрузчик описан в
+[«Данных»](data.md).
 
 Если датасет создан через [`seg.save_tasks2segmentation_dataset`](../seg.md),
 фон уже занимает `0`, а объектные классы сдвинуты на `1`. Проверьте максимум
@@ -78,10 +80,8 @@ model = models.Model(inp, out)
 
 ## ⚠️ Ограничения
 
-- `KERAS_MODULE=tf.keras` и `KERAS_MODULE=tfmot` дают разные API;
-  `TrainingMode` рассчитан на `learning_phase`, `AutoFinetune` — на старую
-  перекомпиляцию, поэтому с Keras 3 они не работают. Подробности — в
-  [«Обучении»](training.md#-ограничения).
+- `KERAS_MODULE=tf.keras` и `KERAS_MODULE=tfmot` дают разные API; ограничения
+  режимов обучения — в [«Обучении»](training.md).
 - Модели ожидают размер входа, кратный степени двойки числа пулингов
   backbone-а; иначе не совпадут размеры на skip-соединениях.
 - `UNet` и `Deeplabv3Plus` не обучаются сами: нужен компилятор, лосс и

@@ -15,7 +15,7 @@ from numba import jit
 from collections import defaultdict
 
 from utils import (rmpath, mkdirs, mpmap, ImReadBuffer, img_dir2video,
-                   draw_contrast_text, AnnotateIt, reorder_lists, isint)
+                   draw_contrast_text, AnnotateIt, reorder_lists)
 from cvat import (CVATPoints, sort_tasks_by_len, cvat_backup_task_dir2info,
                   smart_fuse_multipoly_in_df, split_df_by_visibility,
                   concat_dfs, get_column_ind, DisableSettingWithCopyWarning,
@@ -141,9 +141,7 @@ class Morphology:
 
         # Если размер ядра 1 х 1, предпологаем, ...
         # ... что операцию применять бессмысленно:
-        if isinstance(self.kernel, np.ndarray) and (self.kernel.size == 1 or
-                                                    self.kernel <= 1 and
-                                                    not isint(self.kernel)):
+        if isinstance(self.kernel, np.ndarray) and self.kernel.size == 1:
             return masks
 
         num_procs = len(masks) < 2
@@ -191,7 +189,7 @@ def DropByArea(min_area=None, max_area=None):
                 '''
                 # Переводим порог из относительного в абсолютный, если надо:
                 if 0. < max_area < 1.:
-                    max_area = max_area * mask.size
+                    max_area = max_area * mask.array.size
 
                 # Если площать сегмента вписывается в заданный диапазон, то
                 # маска не отбрасывается:
@@ -219,7 +217,7 @@ def DropByArea(min_area=None, max_area=None):
                 "min_area".
                 '''
                 # Переводим порог из относительного в абсолютный, если надо:
-                if 0. < min_area < 1.: min_area = min_area * mask.size
+                if 0. < min_area < 1.: min_area = min_area * mask.array.size
 
                 # Если площать сегмента вписывается в заданный диапазон, то
                 # маска не отбрасывается:
@@ -246,9 +244,9 @@ def DropByArea(min_area=None, max_area=None):
                 '''
                 # Переводим пороги из относительных в абсолютные, если надо:
                 if 0. < min_area < 1.:
-                    min_area = min_area * mask.size
+                    min_area = min_area * mask.array.size
                 if 0. < max_area < 1.:
-                    max_area = max_area * mask.size
+                    max_area = max_area * mask.array.size
 
                 # Если площать сегмента вписывается в заданный диапазон, то
                 # маска не отбрасывается:

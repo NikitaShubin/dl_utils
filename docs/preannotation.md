@@ -3,16 +3,11 @@
 Ноутбуки для автоматической разметки изображений и видео с выгрузкой в CVAT.
 Внутри — те же модули `dl_utils`, но собранные в интерактивный процесс.
 
-Страницы модулей: [cvat](modules/cvat/README.md),
-[cvat_srv](modules/cvat_srv/README.md), [ul_utils](modules/ul_utils.md),
-[sam2al](modules/sam2al.md), [sam3al](modules/sam3al.md),
-[ipy_utils](modules/ipy_utils.md).
-
 ## 🚀 Запустить
 
 В основном Docker-контейнере `dl_utils` откройте ноутбук из
-`PreAnnotation/` и выполните первую ячейку: она добавляет `./..` и `./src` в
-`sys.path`.
+`PreAnnotation/` и выполните первую ячейку с кодом: она добавляет `./..` и
+`./src` в `sys.path`.
 
 Отдельный контейнер для предразметки:
 
@@ -22,25 +17,32 @@ PreAnnotation/restart.sh
 
 JupyterLab будет доступен на порту `573`, пароль — `PreAnnotator`. Папка
 `PreAnnotation/project/` монтируется в `/workspace/project`, поэтому входные
-файлы и результаты удобно держать в ней.
+файлы и результаты можно хранить в ней.
 
 Оба Docker-образа уже содержат SAM 2, SAM 3, `decord` и веса SAM 2, SAM 3 и
 Grounding DINO; в образе `PreAnnotation` также заранее скачаны YOLO и ReID.
-Вне Docker зависимости и путь к весам настраиваются вручную: для SAM 2 это
-описано в [sam2al](modules/sam2al.md), для SAM 3 — в
-[sam3al](modules/sam3al.md).
+Вне Docker поставьте зависимости. SAM 2 при стандартном имени без папки
+скачивает веса в `~/models`; SAM 3 при вызове без аргумента кладёт их в
+`~/models`, а переданное имя без папки считает путём в текущей папке
+([sam2al](modules/sam2al.md), [sam3al](modules/sam3al.md)).
+
+Страницы модулей: [cvat](modules/cvat/README.md),
+[cvat_srv](modules/cvat_srv/README.md), [ul_utils](modules/ul_utils.md),
+[sam2al](modules/sam2al.md), [sam3al](modules/sam3al.md),
+[ipy_utils](modules/ipy_utils.md).
 
 ## 🎯 Detection.ipynb
 
 Детекция и трекинг. Ноутбук поддерживает два варианта:
 
-- YOLO + Ultralytics — быстрый, работает с COCO-классами
+- YOLO + Ultralytics — детекция с COCO-классами
   ([ul_utils](modules/ul_utils.md));
 - Grounding DINO + BoxMOT — открытая детекция по текстовым запросам, медленнее
   ([gdinoal](modules/gdinoal.md), [boxmot_utils](modules/boxmot_utils.md)).
 
-Типовой поток. Для примера нужны видео `project/people.mp4`, веса YOLO
-и GPU (или CPU):
+Типовой поток. Для примера нужны видео `project/people.mp4`, веса YOLO и GPU
+или CPU. В ячейке настройки `Detection.ipynb` по умолчанию выбран GPU 1;
+укажите свой номер или раскомментируйте `CUDA_VISIBLE_DEVICES='-1'` для CPU:
 
 ```python
 from cvat import (
@@ -68,7 +70,8 @@ tasks = tasks_auto_annottation(
 ```
 
 `postprocess_filters` применяются в ходе авторазметки. Затем ноутбук строит
-превью через `tasks2preview` и выгружает XML в проект CVAT через
+превью через [`tasks2preview`](modules/cvat/visualization.md#превью-списка-задач)
+и выгружает XML в проект CVAT через
 [`CVATSRV`](modules/cvat_srv/README.md). Функции работы с задачами описаны в
 [cvat](modules/cvat/README.md).
 
@@ -78,22 +81,27 @@ tasks = tasks_auto_annottation(
 [sam2al](modules/sam2al.md), виджет подсказок — в
 [ipy_utils](modules/ipy_utils.md).
 
+Для примера нужны файл `project/people.mp4` и веса SAM 2: при стандартном
+имени `sam2.1_hiera_large.pt` они скачаются в `~/models`. GPU ускоряет работу.
+
 ```python
+import numpy as np
+
 from sam2al import SAM2
 
 sam2 = SAM2(half=False)
 sam2.load_video('project/people.mp4', offload_video_to_cpu=True)
 sam2.go_to(frame=120, obj_id='new', label='person')
 sam2.points2masks(
-    msk_points=[],
-    box_points=[[100, 200, 300, 400]],
-    pos_points=[[150, 250]],
-    neg_points=[],
+    msk_points=np.zeros((0, 2)),
+    box_points=np.array([[100, 200, 300, 400]]),
+    pos_points=np.array([[150, 250]]),
+    neg_points=np.zeros((0, 2)),
 )
 ```
 
-Для примера нужны GPU, веса SAM 2 и файл `project/people.mp4`. Подсказки
-ставятся виджетом `IPYInteractiveSegmentation` или вручную, как выше.
+Подсказки ставятся виджетом `IPYInteractiveSegmentation` или вручную,
+как выше.
 
 ### SAM 2 → CVAT
 
@@ -105,12 +113,12 @@ sam2.points2masks(
    `df, file, true_frames = sam2.build_subtask(fit_segments=True)`.
 4. Выгрузите результат в проект CVAT: `sam2.export2cvat(project)`.
 
-`export2cvat` не создаёт проект и не добавляет метки, а разметку одноимённой
-задачи заменяет целиком. `Segmentation.ipynb` при источнике «задача CVAT»
-поступает иначе: скачивает старую разметку, объединяет её с новой через
-`concat_dfs(..., smart=True)` и отправляет XML через `task.set_annotations`.
-Поэтому в этом режиме разметка дополняется, а не заменяется. Алгоритм описан
-в разделе [«Выгрузить в CVAT»](modules/sam2al.md#выгрузить-в-cvat).
+`export2cvat` требует готовый проект со всеми метками; подробности — в разделе
+[«Выгрузить в CVAT»](modules/sam2al.md#выгрузить-в-cvat). `Segmentation.ipynb`
+при источнике «задача CVAT» разметку дополняет: объединяет старую и новую через
+[`concat_dfs`](modules/cvat/dataframes.md#объединить-датафреймы) и отправляет
+XML через
+[`task.set_annotations`](modules/cvat_srv/remote.md).
 
 Подсказки хранятся в TSV (по умолчанию рядом с видео), поэтому работу можно
 прервать и продолжить.
@@ -120,8 +128,9 @@ sam2.points2masks(
 Сегментация через SAM 3 с текстовыми запросами. Ноутбук использует
 `SAM3VideoSemanticPredictor` из Ultralytics и обёртку
 [`UltralyticsModel`](modules/ul_utils.md); особенности SAM 3 описаны в
-[sam3al](modules/sam3al.md). Для примера нужны GPU, веса SAM 3 и видео
-`project/people.mp4`:
+[sam3al](modules/sam3al.md). Для примера нужны веса SAM 3 и видео
+`project/people.mp4`; GPU желателен, но на CPU пример тоже работает —
+медленнее.
 
 ```python
 from ultralytics.models.sam import SAM3VideoSemanticPredictor
@@ -145,29 +154,33 @@ df, file, true_frames = sam3.video2subtask('project/people.mp4')
 
 ## 🧭 Общие правила сценариев
 
-- `dir2unlabeled_tasks` принимает файл, папку или список путей. Видео
-  становится отдельной задачей, изображения группируются по папкам.
+- [`dir2unlabeled_tasks`](modules/cvat/backups.md#создать-задачу-без-разметки)
+  принимает файл, папку или список путей. Видео становится отдельной задачей,
+  изображения группируются по папкам.
 - [`CVATSRV`](modules/cvat_srv/README.md) спрашивает адрес сервера, логин и
   пароль при создании.
 - `Detection.ipynb` создаёт проект, если его нет, и проверяет, что все нужные
   метки в нём присутствуют.
 - `Segmentation.ipynb` для локального файла пишет в уже существующий проект;
   для задачи CVAT он обновляет разметку этой задачи.
-- Долгие операции обёрнуты в `TimeIt` и `Beep`: по завершении раздаётся
-  звуковой сигнал.
+- Долгие операции обёрнуты в `TimeIt`, а по завершении ключевых шагов
+  раздаётся звуковой сигнал через `Beep` — оба в
+  [утилитах ноутбука](modules/utils/notebook.md).
 
 ## ⚠️ Ограничения
 
 - Ноутбуки рассчитаны на интерактивный запуск и не являются библиотечными
   модулями; переиспользуйте их код через соответствующие страницы модулей.
-- Для SAM 2, SAM 3 и Grounding DINO нужен GPU и скачанные веса. Путь к SAM 2
-  задаётся через `SAM2(model_path=...)`, к SAM 3 — через `overrides['model']`;
-  значения в ноутбуках — примеры, их нужно заменить.
+- SAM 3 работает и на CPU, но медленнее; SAM 2 и Grounding DINO тоже
+  работают на CPU. Путь к SAM 2 задаётся через `SAM2(model_path=...)`, к
+  SAM 3 — через `overrides['model']`; значения в ноутбуках — примеры, их нужно
+  заменить.
 - `Segmentation.ipynb` хранит кадры видео во временной папке; для длинных
   записей нужно много диска.
 - `Segmentation.ipynb` при записи локального файла требует существующий проект
-  CVAT со всеми нужными метками; `export2cvat` не создаёт проект.
+  CVAT со всеми нужными метками.
 - `Detection.ipynb` не перезаписывает одноимённую задачу и выбрасывает
-  `ValueError`; `sam2al.export2cvat` в такой ситуации заменяет разметку.
-- Ноутбуки не покрыты автотестами; проверяйте результат на коротком фрагменте
-  перед запуском на всей записи.
+  `ValueError`.
+- Функциональное поведение ноутбуков не покрыто автотестами;
+  `tests/test_notebooks_format.py` проверяет только формат JSON. Проверяйте
+  результат на коротком фрагменте перед запуском на всей записи.

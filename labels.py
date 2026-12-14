@@ -725,6 +725,11 @@ class LabelsConvertor(CoreLabelsConvertor):
                         superind = self.superlabels2superinds[superlabel]
                         self.labels2superinds[label] = superind
 
+            self.class_meaning2superclass_meaning = {
+                meaning.lower(): superlabel
+                for meaning, superlabel in self.meanings2superlabels.items()
+            }
+
     @staticmethod
     def _iterable2set(obj: Label | Labels) -> Labels | None:
         """Переводит любой объект во множество.
@@ -772,6 +777,48 @@ class LabelsConvertor(CoreLabelsConvertor):
             self.values2raise = self.superlabels2raise
         else:
             self.values2raise = set()
+
+    def init_df_counter(
+        self,
+        source_type: str = 'superlabels',
+        column_name: str = 'num',
+    ) -> pd.DataFrame:
+        """Создаёт пустой датафрейм-счётчик для статистики.
+
+        Для `superlabels` и `superclasses` индексом служат суперклассы,
+        для остальных источников — расшифровки классов.
+        """
+        source_type = source_type.lower()
+        if not hasattr(self, 'labels2meanings'):
+            msg = 'Конвертор не содержит словаря меток!'
+            raise ValueError(msg)
+
+        if source_type in {'superlabels', 'superclasses'}:
+            if not hasattr(self, 'meanings2superlabels'):
+                msg = 'Конвертор не содержит словаря суперклассов!'
+                raise ValueError(msg)
+            index = [
+                superlabel
+                for superlabel in dict.fromkeys(
+                    self.meanings2superlabels.values()
+                )
+                if superlabel is not None
+            ]
+        else:
+            index = list(dict.fromkeys(self.labels2meanings.values()))
+
+        df = pd.DataFrame(index=index)
+        df.index.name = 'Класс объекта'
+        df[column_name] = 0
+        return df
+
+    def any_label2meaning(self, label: Label) -> str:
+        """Переводит метку любого типа в её расшифровку."""
+        try:
+            return self.labels2meanings[label]
+        except KeyError:
+            msg = f'Неизвестная метка "{label}"!'
+            raise KeyError(msg) from None
 
     def __init__(
         self,

@@ -1,5 +1,7 @@
 # ☁️ cvat_srv: серверные объекты
 
+[← Индекс cvat_srv](README.md)
+
 Навигация по CVAT, создание проектов и задач, бекапы, экспорт и импорт
 разметки. Все операции идут через сервер, локальных копий здесь нет.
 
@@ -131,12 +133,13 @@ from cvat_srv import CVATSRV
 srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
 project = srv['Project 1']
 project.backup_all('./backups')
-restored = srv.restore_all('./backups', return_id_only=False)
+restored = project.restore_all('./backups', return_id_only=False)
 print(len(restored))
 ```
 
-`restore_all` принимает папку с архивами или список путей и возвращает
-объекты, если `return_id_only=False`.
+`project.restore_all` принимает папку с архивами задач или список путей и
+возвращает объекты, если `return_id_only=False`. `srv.restore_all` работает с
+архивами проектов.
 
 ## 🔄 Экспорт и импорт
 
@@ -181,8 +184,9 @@ from cvat_srv import CVATSRV, ReadTasks
 srv = CVATSRV('http://localhost:8080', 'admin', 'admin')
 project = srv['Project 1']
 with ReadTasks('./tmp/cvat_backup', './tmp/cvat_extract', project) as raw_tasks:
-    for df, file, true_frames in raw_tasks:
-        print(len(df), file)
+    for task in raw_tasks:
+        for df, file, true_frames in task:
+            print(len(df), file)
 ```
 
 Если вызвать объект без `with`, удаления не будет — это удобно, когда

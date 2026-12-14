@@ -10,17 +10,6 @@
 ## 🚀 Примеры
 
 ```python
-# Разметить изображение
-import cv2
-
-from ul_utils import UltralyticsModel
-
-image = cv2.imread('frame_01.jpg')[..., ::-1]
-model = UltralyticsModel('yolo11n.pt', mode='preannotation')
-df = model.img2df(image)
-```
-
-```python
 # Собрать подзадачу по видео
 from ul_utils import UltralyticsModel
 
@@ -28,7 +17,7 @@ model = UltralyticsModel('yolo11n.pt')
 df, file, true_frames = model.video2subtask('data/video.mp4')
 ```
 
-## 🏷️ Разметка
+## 🏷️ Разметка моделью
 
 ### Разметить изображение
 
@@ -38,7 +27,7 @@ import cv2
 from ul_utils import UltralyticsModel
 
 model = UltralyticsModel('yolo11n.pt', mode='preannotation')
-image = cv2.imread('frame_01.jpg')[..., ::-1]
+image = cv2.imread('frame_01.jpg')
 df = model.img2df(image)
 
 print(df[['label', 'type', 'points']].head())
@@ -58,9 +47,9 @@ import cv2
 from ul_utils import UltralyticsModel
 
 model = UltralyticsModel('yolo11n-seg.pt', mode='preview')
-image = cv2.imread('frame_01.jpg')[..., ::-1]
+image = cv2.imread('frame_01.jpg')
 preview = model.draw(image)
-cv2.imwrite('preview.jpg', preview[..., ::-1])
+cv2.imwrite('preview.jpg', preview)
 ```
 
 В режиме `preview` вызов модели возвращает изображение с нарисованными
@@ -77,7 +66,7 @@ import cv2
 from ul_utils import UltralyticsModel
 
 model = UltralyticsModel('yolo11n.pt', tracker='bytetrack.yaml')
-frame = cv2.imread('frame_01.jpg')[..., ::-1]
+frame = cv2.imread('frame_01.jpg')
 df = model.img2df(frame)
 print(df[['label', 'track_id']])
 ```
@@ -122,4 +111,5 @@ model = UltralyticsModel(
 - Для масок выполняется обратное масштабирование к исходному размеру кадра,
   но паддинг снимается только для стандартного режима Ultralytics.
 - `draw` и режим `preview` не применяют `postprocess_filters`.
-- `img2df` возвращает `None`, если объектов не найдено.
+- `img2df` возвращает `None`, если объектов не найдено. Если объектов нет в
+  видео, `video2subtask` возвращает `None` первым элементом.

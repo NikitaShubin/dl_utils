@@ -1,9 +1,14 @@
 # 🏗️ keras_utils: модели
 
+[← Индекс keras_utils](README.md)
+
 Готовые сегментационные архитектуры и обвязка вокруг предобученных
 backbone-ов из `keras.applications`.
 
 ## 🚀 Примеры
+
+Для сборки нужны веса ImageNet — интернет или заранее скачанный кэш; при
+передаче готовой модели загрузка не нужна.
 
 ```python
 # Собрать U-Net на MobileNetV3
@@ -46,23 +51,26 @@ print(shapes.input_shape, shapes.output_shape)
 ```
 
 ```python
-# Заменить голову и найти свёрточные слои
-from keras_utils import (
-    get_all_layers,
-    get_model_elements,
-    layers,
-    models,
-    replace_head,
-)
+# Заменить голову модели
+from keras_utils import layers, models, replace_head
 
 inp = layers.Input((32, 32, 3))
 features = layers.Conv2D(8, 3, padding='same')(inp)
-out = layers.Conv2D(2, 1)(features)
-model = models.Model(inp, out)
+model = models.Model(inp, layers.Conv2D(2, 1)(features))
 model = replace_head(model, filters=10, activation='softmax')
+```
 
-convs = get_model_elements(model, element_class=layers.Conv2D)
-print(len(convs), len(get_all_layers(model)))
+```python
+# Найти свёрточные слои внутри подмодели
+from keras_utils import get_all_layers, get_model_elements, layers, models
+
+inp = layers.Input((32, 32, 3))
+inner = models.Model(inp, layers.Conv2D(2, 1)(inp), name='inner')
+outer_inp = layers.Input((32, 32, 3))
+outer = models.Model(outer_inp, inner(outer_inp))
+
+convs = get_model_elements(outer, element_class=layers.Conv2D)
+print(len(convs), len(get_all_layers(outer)))
 ```
 
 Данные и загрузчик описаны в разделе [«Данные»](data.md), метрики и
@@ -89,8 +97,8 @@ backbone = backbone_with_preprop(
 ```
 
 Функция создаёт модель без головы, добавляет `Rescaling` в диапазон `[-1, 1]`
-и по умолчанию замораживает веса. Предобученные веса берутся из
-`imagenet`; при отсутствии интернета конструктор упадёт.
+и по умолчанию замораживает веса. Предобученные веса берутся из `imagenet`;
+при первом вызове без кэша нужен доступ к ImageNet.
 
 ### Получить многомасштабные признаки
 
@@ -99,7 +107,8 @@ import numpy as np
 
 from keras_utils import backbone2encoder, backbone_with_preprop
 
-backbone = backbone_with_preprop('MobileNetV3Large', input_shape=(512, 512, 3))
+backbone = backbone_with_preprop(
+    'MobileNetV3Large', input_shape=(512, 512, 3), as_submodel=False)
 encoder = backbone2encoder(backbone)
 
 features = encoder.predict(np.zeros((1, 512, 512, 3)))
@@ -107,15 +116,17 @@ print([f.shape for f in features])
 ```
 
 `backbone2encoder` оставляет выходы слоёв, размер которых уменьшается ровно в
-два раза. Это входы для skip-соединений U-Net-подобных сетей.
+два раза. Это входы для skip-соединений U-Net-подобных сетей. Функция
+работает с раскрытыми слоями, поэтому в примере `as_submodel=False`: иначе
+верхний уровень модели скрывает промежуточные выходы.
 
-## 🧱 Модели
+## 🧱 Модели Keras
 
 ### Собрать U-Net
 
-`use_submodels=True` инкапсулирует backbone и голову в подмодели — удобно для
-квантизации. `activation='argmax'` возвращает номера классов вместо
-вероятностей; используйте это только на инференсе.
+`use_submodels=True` вызывает backbone как отдельную подмодель; голова
+собирается обычными слоями. `activation='argmax'` возвращает номера классов
+вместо вероятностей; используйте это только на инференсе.
 
 `out_filters` — число классов, включая фон. В многоклассовом режиме оно должно
 совпадать с `num_classes` в [`SegDataLoader`](data.md), иначе форма one-hot
@@ -141,15 +152,18 @@ Keras продолжит использовать старый граф обуч
 ### Собрать Deeplabv3+
 
 `en_lvl_4_dec` задаёт уровень низкоуровневой карты признаков для обходного
-пути. Отрицательное значение считается от конца списка признаков; `None`
-отключает обходной путь.
+пути. Отрицательное значение считается от конца списка признаков. `-1`
+(последний уровень) и `None` отключают обходной путь; значения от `-2` и
+меньше выбирают уровень от конца.
 
 ### Заменить голову
 
-Функция находит последний `Conv2D`, меняет число фильтров и активацию, а
-остальные слои замораживает. Если число фильтров совпадает, слой не
-пересобирается — меняется только активация. Пример есть в разделе
-[«Примеры»](#-примеры).
+Функция ищет последний `Conv2D` только на верхнем уровне. Если фильтры
+отличаются, она берёт модель до слоя перед найденным, добавляет новую свёртку
+и отбрасывает всё, что шло после; предыдущие слои замораживаются. Если фильтры
+совпадают, меняется активация, а слои после найденного также отбрасываются.
+Вызывайте функцию, только когда `Conv2D` — последний слой модели. Пример есть
+в разделе [«Примеры»](#-примеры).
 
 ### Фрактальная U-Net
 
@@ -159,9 +173,10 @@ from keras_utils import make_fractal_unet
 model = make_fractal_unet('MobileNetV3Large', im_size=(256, 256))
 ```
 
-Экспериментальная архитектура с несколькими проходами по skip-соединениям.
-Требует backbone ровно с шестью уровнями признаков и всегда выдаёт три
-класса.
+Архитектура с несколькими проходами по skip-соединениям. Требует backbone не
+меньше чем с шестью уровнями признаков; лишние уровни не используются. Всегда
+выдаёт три класса. У `MobileNetV3Large` пространственные размеры входа
+динамические, поэтому `im_size` может отличаться от 224×224.
 
 ## 🔍 Поиск слоёв
 
@@ -183,5 +198,5 @@ model = make_fractal_unet('MobileNetV3Large', im_size=(256, 256))
   имени энкодер строится автоматически.
 - `make_fractal_unet` жёстко задаёт три выходных класса и число уровней;
   аргумент `out_filters` влияет только на промежуточные слои.
-- `replace_head` ищет только `Conv2D`; модели с другой головой он не
-  адаптирует.
+- `replace_head` ищет `Conv2D` только на верхнем уровне и обрезает модель после
+  найденного слоя; модели с другой головой он не адаптирует.

@@ -81,15 +81,20 @@ for obj in tracked:
 `~/models/osnet_x0_25_msmt17.pt`; путь и устройство можно переопределить:
 
 ```python
+from pathlib import Path
+
 from boxmot_utils import Tracker
 
 tracker = Tracker(
     tracker_type='botsort',
-    reid_weights='~/models/osnet_x0_25_msmt17.pt',
+    reid_weights=Path('~/models/osnet_x0_25_msmt17.pt').expanduser(),
     device='cuda',
     half=True,
 )
 ```
+
+`~` раскрывается только в пути по умолчанию; в переопределённом значении
+передавайте полный путь или `Path(...).expanduser()`.
 
 ### Сбросить трекер
 

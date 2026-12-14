@@ -70,6 +70,7 @@
 
 
 import os
+import copy
 import cv2
 import json
 import numpy as np
@@ -467,9 +468,9 @@ def cvat_backup_task_dir2task(task_dir,
         file = get_file_list(os.path.join(task_dir, 'data'), cv2_exts, False)
         file = sorted(file)
 
-        # Его и берём, формируя полный путь к файлу:
+        # Его и берём: get_file_list уже вернул полный путь:
         if len(file) == 1:
-            file = os.path.join(task_dir, 'data', file.pop())
+            file = file.pop()
 
         '''
         # Множество должно содержать лишь один элемент:
@@ -1566,7 +1567,7 @@ class CVATPoints:
     def astype(self, type_='rectangle', apply_rot=True):
 
         if type_ == 'polygon':
-            return self.aspolygon(apply_rot, imsize=self.imsize)
+            return self.aspolygon(apply_rot)
         if type_ == 'rectangle':
             return type(self)(self.asrectangle().flatten(), type_,
                               self.rotation * apply_rot, imsize=self.imsize,
@@ -2244,7 +2245,7 @@ class CVATPoints:
         elif isinstance(mask, np.ndarray):
             attribs = {}
             if str(mask.dtype) == 'bool':
-                img = mask.astype(np.uint8)
+                mask = mask.astype(np.uint8)
 
         # Векторизируем:
         contours, _ = cv2.findContours(mask, cv2.RETR_TREE, findContours_mode)
@@ -2702,7 +2703,7 @@ class CVATLabels:
 
     def copy(self):
         '''Создаёт глубокую копию набора меток.'''
-        return type(self)(self.to_dicts())
+        return type(self)(copy.deepcopy(self.to_dicts()))
 
     def sort(self):
         '''Сортировка меток по имени.'''
@@ -3058,7 +3059,7 @@ def drop_unlabeled_frames(tasks):
         for df, file, true_frames in task:
             labeled_true_frames = df['true_frame'].unique()
             new_true_frames = {k: v for k, v in true_frames.items()
-                               if k in labeled_true_frames}
+                               if v in labeled_true_frames}
 
             filtred_task.append((df, file, new_true_frames))
 

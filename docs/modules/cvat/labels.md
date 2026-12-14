@@ -1,5 +1,7 @@
 # 🏷️ cvat: метки
 
+[← Индекс cvat](README.md)
+
 `CVATLabel` и `CVATLabels` описывают схему классов CVAT: имена, цвета, типы,
 атрибуты и вложенные подметки.
 
@@ -44,8 +46,10 @@ for label in labels:
 ```python
 from cvat import CVATLabels
 
-labels = CVATLabels(['car', 'person', 'traffic_light'])
-print(labels.names())
+labels = CVATLabels([
+    {'name': 'car', 'color': '#ff0000', 'type': 'any'},
+    {'name': 'person', 'color': '#00ff00', 'type': 'any'},
+])
 ```
 
 Из строк создаются метки типа `any` с автоматически подобранными цветами.

@@ -1,5 +1,7 @@
 # 📐 cvat: геометрия контуров
 
+[← Индекс cvat](README.md)
+
 `CVATPoints` — единый класс для прямоугольников, полигонов, эллипсов, точек и
 ломаных. Он хранит координаты, тип и поворот, умеет конвертировать форматы и
 рисовать себя на изображении.
@@ -25,10 +27,10 @@ from cvat import CVATPoints
 
 rectangle = CVATPoints([200, 200, 400, 400], 'rectangle')
 cropped = rectangle.crop([100, 100, 300, 300])
-print(cropped.flatten().tolist())  # [100.0, 100.0, 200.0, 200.0]
+print(cropped.flatten().tolist())  # [100, 100, 200, 200]
 ```
 
-## 📐 Контуры
+## 📐 Контуры CVAT
 
 ### Создать контур
 
@@ -74,7 +76,7 @@ shifted = rectangle.shift([10, 20])
 scaled = rectangle.scale([0.5, 0.5])
 rotated = rectangle.rot90(1)
 flipped = rectangle.fliplr()
-print(shifted.flatten().tolist())  # [110.0, 120.0, 210.0, 220.0]
+print(shifted.flatten().tolist())  # [110, 120, 210, 220]
 ```
 
 Все методы возвращают новый объект. `shift` и `scale` принимают пару
@@ -161,8 +163,9 @@ print(mask.array.shape, bbox.xyxy.tolist())
 ```
 
 `to_Mask_kwargs` и `to_BBox_kwargs` возвращают словари для конструкторов
-`cv_utils.Mask` и `cv_utils.BBox`. Обратные конструкторы —
-`CVATPoints.from_mask` и `CVATPoints.from_bbox`.
+`cv_utils.Mask` и `cv_utils.BBox`; оба используют `asrectangle`, поэтому
+`points` не поддерживают. Обратные конструкторы — `CVATPoints.from_mask` и
+`CVATPoints.from_bbox`.
 
 ### Нарисовать
 
@@ -199,6 +202,9 @@ print(len(triangles), Triangle.triangles_area(triangles))
 - `size` для полигона возвращает знаковую площадь; при обходе контура в
   обратную сторону значение будет отрицательным.
 - `reducepoly` требует тип `polygon` и не упрощает другие фигуры.
+- `asrectangle` не поддерживает `points`; для `tag` нужен `imsize`, иначе
+  метод бросает `ValueError`. `to_Mask_kwargs` и `to_BBox_kwargs` наследуют
+  это ограничение.
 - Поворот применяется при создании, если не передан
   `rotate_immediately=False`; повёрнутый прямоугольник или эллипс при этом
   становится полигоном.

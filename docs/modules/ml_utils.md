@@ -104,15 +104,8 @@ print(ohe(masks, num_classes=3).shape)  # (2, 3)
 
 ### Разбить выборку
 
-```python
-import numpy as np
-
-from ml_utils import train_val_test_split
-
-samples = np.arange(100)
-train, val, test = train_val_test_split(samples, val_size=20, test_size=10)
-print(len(train), len(val), len(test))  # 70 20 10
-```
+Пример есть в разделе [«Примеры»](#-примеры). Абсолютные размеры задаются
+так же, как доли: `val_size=20, test_size=10`.
 
 `train_val_test_split` принимает доли или абсолютные размеры. Оба размера
 должны быть одного типа: два целых числа или две доли. Сумма проверяется по
@@ -124,6 +117,13 @@ print(len(train), len(val), len(test))  # 70 20 10
 прерывает работу: она отдаёт все данные одной стороне — тестовой при
 `test_size > 0.5`, иначе обучающей. Для пустого входа возвращаются пустые
 объекты того же типа. `train_val_test_split` вызывает её дважды.
+
+```python
+from ml_utils import soft_train_test_split
+
+train, test = soft_train_test_split(list(range(10)), test_size=0.2)
+print(len(train), len(test))  # 8 2
+```
 
 ## ⚠️ Ограничения
 

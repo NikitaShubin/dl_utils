@@ -9,6 +9,9 @@
 
 ## 🚀 Примеры
 
+Создайте папку `exports/`: `keras2onnx` не создаёт её сам. Нужен сохранённый
+файл `model.keras`.
+
 ```python
 # Конвертировать Keras-модель в набор ONNX-вариантов
 import keras
@@ -24,8 +27,6 @@ f32, f16, dyn, stc = keras2onnx(
     stc=None,
 )
 ```
-
-Для примера нужен сохранённый файл `model.keras`.
 
 ```python
 # Запустить инференс ONNX-модели на изображении
@@ -72,6 +73,17 @@ print([w.shape for w in weights])
 `DataReader` создаёт `InferenceSession`, берёт имя первого входа и подаёт
 батчи по одному, используя `batch[0]`. Калибровочных примеров должно быть
 достаточно, чтобы покрыть диапазоны активаций.
+
+Нужен ONNX-файл `exports/model_f32.onnx`:
+
+```python
+import numpy as np
+
+from onnx_utils import DataReader
+
+batch = (np.zeros((1, 224, 224, 3), dtype=np.float32), None)
+reader = DataReader([batch], 'exports/model_f32.onnx')
+```
 
 ### Инференс ONNX-модели
 

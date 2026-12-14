@@ -1,5 +1,7 @@
 # 🎓 keras_utils: обучение
 
+[← Индекс keras_utils](README.md)
+
 Метрики для сегментации, работа с историей, колбеки для прогрева, тонкой
 настройки и аккуратной остановки, дистилляция.
 
@@ -30,12 +32,52 @@ def fit_with_warmup(model, train_ds):
 
 ```python
 # Сохранить историю и показать графики
+from pathlib import Path
+
 from keras_utils import KerasHistory
 
 def save_history(history, path='logs/hist.yaml'):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     kh = KerasHistory(history)
     kh.save(path)
     kh.show()
+```
+
+```python
+# Перейти к тонкой настройке после срабатывания EarlyStopping
+from keras_utils import AutoFinetune
+
+def fit_with_finetune(model, train_ds, val_ds):
+    # Заморозить всё, кроме выходной свёртки и активации
+    for layer in model.layers[:-2]:
+        layer.trainable = False
+    finetune = AutoFinetune(
+        monitor='val_loss',
+        patience=3,
+        lr_on_finetune=1e-5,
+    )
+    model.fit(
+        train_ds,
+        validation_data=val_ds,
+        epochs=50,
+        callbacks=[finetune],
+    )
+```
+
+```python
+# Сохранить лучшие веса между вызовами fit
+from keras_utils import EndToEndEarlyStopping
+
+def fit_in_parts(model, train_ds, val_ds):
+    stopper = EndToEndEarlyStopping(
+        monitor='val_loss',
+        patience=5,
+        restore_best_weights=True,
+    )
+    model.fit(train_ds, validation_data=val_ds, epochs=20,
+              callbacks=[stopper])
+    model.fit(train_ds, validation_data=val_ds, epochs=20,
+              callbacks=[stopper])
 ```
 
 ```python
@@ -76,7 +118,7 @@ def compile_with_fbeta(model):
     model.compile(
         optimizer='adam',
         loss='categorical_crossentropy',
-        metrics=[FBetaScore(beta=1, average='macro')],
+        metrics=[FBetaScore(beta=1.0, average='macro')],
     )
 ```
 
@@ -107,7 +149,7 @@ def fit_with_test(model, train_ds, val_ds, test_ds):
 `test_`. Для KerasTuner используйте `TestCallback.prepare_model(model, test_ds)`
 и `TestCallback()` без аргументов.
 
-## 🔁 Обучение
+## 🎓 Обучение
 
 ### Переключить режим обучения
 
@@ -127,21 +169,20 @@ def predict_without_training(model, x):
 
 ### Тонкая настройка в два этапа
 
-`AutoFinetune` задуман так: сначала модель обучается с замороженными слоями,
-после срабатывания `EarlyStopping` размораживается и обучается второй этап.
-Фактически после первого срабатывания флаг `is_pretrain` уже равен `False`,
-поэтому внутренний блок второго этапа недостижим, а `model.stop_training`
-остаётся `True`. Обучение завершается после первого этапа; `lr_on_finetune` и
-`do_on_restart` не применяются.
+`AutoFinetune` не замораживает слои сам: перед `fit` заморозьте нужные слои.
+После первой остановки он размораживает всю модель, перекомпилирует граф и
+продолжает обучение с `lr_on_finetune`; `do_on_restart` вызывается при
+переходе. Второй этап останавливается по обычным условиям `EarlyStopping`. На
+первом этапе `stop_on_lr_less_than` не завершает обучение, а запускает
+второй; окончательно он останавливает обучение только на втором этапе.
+Пример есть в разделе [«Примеры»](#-примеры).
 
 ### Остановка без потери истории
 
-`EndToEndEarlyStopping` пытается сохранить `best` и `best_weights` между
-вызовами `fit`. На первом вызове атрибут `best` ещё не существует, поэтому
-после родительского `on_train_begin` он восстанавливается в `None`. Keras
-сравнивает метрику с числом, поэтому первый `on_epoch_end` с доступным
-монитором может упасть с `TypeError`. Для штатной остановки используйте
-`keras.callbacks.EarlyStopping`.
+`EndToEndEarlyStopping` сохраняет `best` и `best_weights` между вызовами
+`fit`: родительский `on_train_begin` не сбрасывает уже найденные значения.
+Обучение можно прерывать и продолжать частями, не теряя точку остановки.
+Пример есть в разделе [«Примеры»](#-примеры).
 
 ### Аккуратно завершить по сигналу
 
@@ -173,6 +214,7 @@ callback = DoOnKill(
     stop_on='on_epoch_end',
     stop_signals=[signal.SIGTERM, signal.SIGINT],
 )
+model.fit(train_ds, epochs=100, callbacks=[callback])
 ```
 
 ### Перекомпилировать после разморозки
@@ -249,9 +291,12 @@ kh = KerasHistory.from_csv('logs/history.csv')
 ### Рисовать графики по ходу обучения
 
 ```python
+from pathlib import Path
+
 from keras_utils import PlotHistory
 
 def fit_with_plot(model, train_ds):
+    Path('logs').mkdir(exist_ok=True)
     model.fit(
         train_ds,
         epochs=50,
@@ -285,23 +330,17 @@ def fit_with_tensorboard(model, train_ds):
 
 - `MaxFscore` наследует `keras.metrics.AUC` и рассчитан на бинарную
   сегментацию; для многоклассовой нужен отдельный экземпляр на класс.
-- `TrainingMode` использует `learning_phase` и не работает с Keras 3.
-  Параметр `training_mode` инвертирован: `True` включает инференс, `False` —
-  обучение.
-- `AutoFinetune` останавливает обучение после первого этапа: ветка второго
-  этапа недостижима, а `lr_on_finetune` и `do_on_restart` не применяются.
-- `EndToEndEarlyStopping` на первом запуске оставляет `best=None`; это может
-  сломать сравнение метрики в родительском `EarlyStopping`.
 - `KerasHistory.show()` использует `matplotlib` и не подходит для серверного
   обучения без дисплея.
 - `Warmup` меняет `optimizer.learning_rate` как атрибут; в некоторых версиях
   Keras это не обновляет переменную оптимизатора.
 - `DoOnKill` вешает обработчики сигналов только в главном потоке.
-- `TensorBoardContext` не закрывает сервис при выходе из контекста.
-  Нестандартный `port` приводит к `TypeError`: `run()` передаёт его в
-  `run_service()`, который принимает только `log_dir`.
+- `TensorBoardContext` с нестандартным `port` падает с `TypeError`: `run()`
+  передаёт его в `run_service()`, который принимает только `log_dir`.
 - `Distiller` применяет `softmax(..., axis=1)`, поэтому для NHWC-выходов
   дистилляционный лосс считается не по оси классов. Проверьте порядок осей
   или замените вычисление перед использованием на сегментации.
 - `Distiller` требует, чтобы студент и учитель принимали одинаковый вход и
   выдавали логиты одинаковой размерности.
+- `KerasHistory.save` приводит значения к `float` и падает с `TypeError` на
+  комплексной метрике `MaxFscore('F+TH')`; сохраняйте `F` и `TH` отдельно.

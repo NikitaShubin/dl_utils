@@ -32,7 +32,7 @@ dust = RandomDust(color=(210, 190, 160), fog_coef_range=(0.1, 0.3))
 image_with_dust = dust(image=image)['image']
 ```
 
-## 🔧 Преобразования
+## 🧩 Преобразования
 
 ### Преобразовать изображение и маску вместе
 

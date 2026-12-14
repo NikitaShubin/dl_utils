@@ -58,7 +58,12 @@ from labels import LabelsConvertor
 from seg import save_tasks2segmentation_dataset
 
 tasks = cvat_backups2tasks('backups')
-labels_convertor = LabelsConvertor('labels.xlsx', 'superlabels.xlsx')
+labels_convertor = LabelsConvertor(
+    'labels.xlsx',
+    'superlabels.xlsx',
+    main_dict='label2superind',
+    values2raise=[],  # -2 обрабатывает seg, а не конвертор
+)
 save_tasks2segmentation_dataset(
     tasks[:8],
     'dataset/segmentation/train',
@@ -67,7 +72,7 @@ save_tasks2segmentation_dataset(
 )
 ```
 
-## ✏️ Контуры
+## ✏️ Подгонка контуров
 
 ### Подогнать контуры в датафрейме
 
@@ -158,7 +163,7 @@ masks = Decompose(min_overlap=0.9, steps=2)(masks)
 ```
 
 `Cutter` вычитает меньшие сегменты из больших. `Decompose` перебирает
-варианты вычитания и может сильно увеличить число масок.
+варианты вычитания.
 
 ### Выбрать главный сегмент
 
@@ -183,7 +188,7 @@ masks = MajorSegment(mask_of_interest)(masks)
 Оставляется маска с максимальным IoU к шаблону; вложенные в неё меньшие
 сегменты удаляются, а из больших она вычитается.
 
-## 💾 Датасет
+## 💾 Сохранение датасета
 
 ### Сохранить датасет
 
@@ -195,15 +200,10 @@ from seg import save_tasks2segmentation_dataset
 # Задачи из распакованных бекапов CVAT:
 tasks = cvat_backups2tasks('backups')
 
-# Делим по задачам, а не по кадрам, чтобы кадры одного видео не попали
-# одновременно в train и test:
+# Делим по задачам, чтобы кадры одного видео не попали в train и test:
 train_tasks, val_tasks, test_tasks = tasks[:8], tasks[8:9], tasks[9:]
 
-labels_convertor = LabelsConvertor(
-    'labels.xlsx',
-    'superlabels.xlsx',
-    main_dict='label2superind',
-)
+labels_convertor = LabelsConvertor('labels.xlsx', 'superlabels.xlsx', values2raise=[])
 
 subsets = [
     ('train', train_tasks),
@@ -227,9 +227,12 @@ for subset, subset_tasks in subsets:
 
 `labels_convertor` должен иметь метод `apply2df(df)` и заменить строковые
 `label` на числовые номера суперклассов. Готовая реализация —
-[`LabelsConvertor`](labels.md) с `main_dict='label2superind'`. Функция рисует
-маску по числу `superind + 1`. Значения `-1` (неиспользуемый класс) не
-попадают в маску, а кадры с `-2` (запрещённый класс) пропускаются.
+[`LabelsConvertor`](labels.md) с `main_dict='label2superind'` и
+`values2raise=[]`: иначе `apply2df` бросит `ForbiddenLabelError` на кадре с
+`-2`, не дав `seg` его пропустить. Функция рисует маску по числу
+`superind + 1`. Значения `-1` (неиспользуемый класс) не попадают в маску, а
+кадры с `-2` (запрещённый класс) не попадают в `inp/out`; при
+`make_preview=True` для них всё равно сохраняется `prv/`.
 
 В каждой папке появятся `inp/` с изображениями, `out/` с масками классов и,
 если `make_preview=True`, `prv/` с цветными превью. Имена файлов — сквозные
@@ -268,7 +271,8 @@ make_seg_dataset_colored_preview(
 
 Функция обходит подпапки `train/`, `val/` и `test/` и перерисовывает `prv/`.
 `num_classes` — число значений маски, включая фон: для маски со значениями
-`0..4` это `5`. Папка `prv/` должна уже существовать: функция её не создаёт.
+`0..4` это `5`. Папка `prv/` должна уже существовать и содержать превью для
+всех кадров: функция их не создаёт, а отсутствующий файл даёт `ValueError`.
 
 ### Убрать однородные кадры
 
@@ -278,25 +282,19 @@ from seg import drop_homogeneous_labeled_frames
 drop_homogeneous_labeled_frames('dataset/segmentation')
 ```
 
-Функция удаляет семплы, в которых маска состоит из одного класса, то есть
-объектов на кадре нет. Она также удаляет соответствующие файлы из `inp/` и
-`prv/`; папка `prv/` должна существовать.
+Функция удаляет семплы, в которых маска состоит из одного класса. Это не
+только пустой кадр: полностью занятый одним объектом кадр тоже удаляется. Она
+также удаляет соответствующие файлы из `inp/` и `prv/`; папка `prv/` должна
+существовать, а для каждого удаляемого кадра в ней должен быть файл превью.
 
 ## ⚠️ Ограничения
 
 - Фильтры `seg` рассчитаны на объекты [`Mask`](cv_utils.md); обычные
   numpy-массивы нужно обернуть заранее.
 - `DropByArea` с двумя `None` бросает `ValueError`: нужен хотя бы один порог.
-- `fit_segments_in_df` требует размер изображения и не угадывает его из данных.
-  `fuse_by_groups=True` несовместим со скрытыми объектами (`outside=True`) и
-  бросает `ValueError`.
-- `save_tasks2segmentation_dataset` ожидает задачи из распакованных бекапов в
-  формате CVAT `(df, file, true_frames)`, а не серверные объекты `CVATSRV`.
-  Конвертор должен реализовать `apply2df(df)`; фон в маске — `0`, объектные
-  классы — `1..N`.
+- `fit_segments_in_df` с `fuse_by_groups=True` несовместим со скрытыми
+  объектами (`outside=True`) и бросает `ValueError`.
 - `make_seg_dataset_colored_preview` ищет подпапки `train`, `val`, `test`; если
-  какой-то из них нет, соответствующая часть пропускается. Без готовой
-  папки `prv/` превью не строятся.
-- `drop_homogeneous_labeled_frames` удаляет файлы без подтверждения и требует
-  `prv/`.
+  какой-то из них нет, соответствующая часть пропускается.
+- `drop_homogeneous_labeled_frames` удаляет файлы без подтверждения.
 - `Decompose` экспоненциально растёт по числу масок; ограничивайте `steps`.
