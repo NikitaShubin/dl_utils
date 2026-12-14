@@ -3,14 +3,19 @@
 Модуль содержит тесты для классов LabelsConvertor и ForbiddenLabelError.
 """
 
+# Динамические аннотации используются в заглушках тестов.
+# ruff: noqa: ANN401
+
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
 
 import labels
+import yolo
 from labels import (
     CoreLabelsConvertor,
     ForbiddenLabelError,
@@ -1033,3 +1038,121 @@ class TestCoverageGaps:
         lc = LabelsConvertor.__new__(LabelsConvertor)
         with pytest.raises(NotImplementedError, match='подходящих методов'):
             lc.main_dict = 'auto'
+
+
+class TestLabelsEncodingFallback:
+    """Резервное чтение таблицы без указания кодировки."""
+
+    def test_all_encodings_fail(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Если ни одна кодировка не подошла, читаем с on_bad_lines."""
+        path = tmp_path / 'labels.csv'
+        path.write_text('a,b', encoding='utf-8')
+        calls = []
+
+        def fake_read_csv(*_args: Any, **kwargs: Any) -> Any:
+            calls.append(kwargs)
+            if len(calls) <= 4:
+                msg = 'utf-8'
+                raise UnicodeDecodeError(msg, b'\xff', 0, 1, 'bad')
+            return pd.DataFrame({'a': [1]})
+
+        monkeypatch.setattr(labels.pd, 'read_csv', fake_read_csv)
+        result = labels._read_file_to_df(str(path))  # noqa: SLF001
+        assert list(result.columns) == ['a']
+        assert calls[-1]['on_bad_lines'] == 'skip'
+
+    def test_meanings_match_and_mismatch(self) -> None:
+        """Совпадающие расшифровки проходят, разные — дают KeyError."""
+        labels._check_meanin_missmatch('car', 'машина', 'машина')  # noqa: SLF001
+        with pytest.raises(KeyError):
+            labels._check_meanin_missmatch(  # noqa: SLF001
+                'car',
+                'машина',
+                'автомобиль',
+            )
+
+
+@pytest.fixture
+def converter() -> labels.LabelsConvertor:
+    """Конвертор с двумя метками и одним суперклассом."""
+    return labels.LabelsConvertor(
+        {'a': 'A', 'b': 'B'},
+        {'A': 'S', 'B': 'S'},
+    )
+
+
+class TestRestoredLabelsApi:
+    """Новые методы labels.py, используемые статистикой yolo."""
+
+    def test_class_meaning2superclass_meaning(
+        self,
+        converter: labels.LabelsConvertor,
+    ) -> None:
+        """Расшифровки классов переводятся в суперклассы без регистра."""
+        assert converter.class_meaning2superclass_meaning == {
+            'a': 'S',
+            'b': 'S',
+        }
+
+    def test_init_df_counter_superclasses(
+        self,
+        converter: labels.LabelsConvertor,
+    ) -> None:
+        """Счётчик суперклассов содержит уникальные суперклассы."""
+        counter = converter.init_df_counter('superclasses', 'num')
+        assert counter.index.name == 'Класс объекта'
+        assert counter.index.tolist() == ['S']
+        assert counter['num'].tolist() == [0]
+
+    def test_init_df_counter_meanings(self, converter: labels.LabelsConvertor) -> None:
+        """Счётчик остальных источников индексируется расшифровками."""
+        counter = converter.init_df_counter('labels', 'cnt')
+        assert counter.index.tolist() == ['A', 'B']
+        assert counter['cnt'].tolist() == [0, 0]
+
+    def test_init_df_counter_requires_dict(self) -> None:
+        """Без словаря меток счётчик не строится."""
+        empty = labels.LabelsConvertor.__new__(labels.LabelsConvertor)
+        with pytest.raises(ValueError, match='словаря меток'):
+            empty.init_df_counter()
+
+    def test_any_label2meaning(self, converter: labels.LabelsConvertor) -> None:
+        """Метка переводится в расшифровку, неизвестная — в KeyError."""
+        assert converter.any_label2meaning('a') == 'A'
+        with pytest.raises(KeyError, match='Неизвестная метка'):
+            converter.any_label2meaning('z')
+
+    def test_df2statistic_counts_frames_and_tracks(
+        self,
+        converter: labels.LabelsConvertor,
+    ) -> None:
+        """Статистика учитывает кадры и уникальные track_id."""
+        df = pd.DataFrame(
+            [
+                {'label': 'a', 'track_id': 1},
+                {'label': 'a', 'track_id': 1},
+                {'label': 'b', 'track_id': 2},
+            ],
+        )
+        stat = yolo.df2statistic(df, 'labels', converter)
+        assert stat.loc['A', 'shapes'] == 2
+        assert stat.loc['A', 'tracks'] == 1
+        assert stat.loc['B', 'tracks'] == 1
+
+    def test_superclass_statistic_collapses_classes(
+        self,
+        converter: labels.LabelsConvertor,
+    ) -> None:
+        """Статистика классов складывается в статистику суперкласса."""
+        stat = pd.DataFrame(
+            {'shapes': [1, 2], 'tracks': [1, 1]},
+            index=['A', 'B'],
+        )
+        super_stat = yolo.class_statistic2superclass_statistic(stat, converter)
+        assert super_stat.index.tolist() == ['S']
+        assert super_stat.loc['S', 'shapes'] == 3
+        assert super_stat.loc['S', 'tracks'] == 2

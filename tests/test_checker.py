@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+# Динамические аннотации используются в заглушках тестов.
+# ruff: noqa: ANN401
 import json
+import os
+import runpy
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from checker import coverage as covmod
+from checker import pycheck
 from checker import report as repmod
 from checker.common import (  # noqa: PLC0415
     Settings,
@@ -705,3 +711,69 @@ def test_tool_color_tty(monkeypatch: pytest.MonkeyPatch) -> None:
     assert repmod.tool_color('ruff') == '--color=always'
     assert repmod.tool_color('mypy') == '--color-output'
     assert repmod.tool_color('pytest') == '--color=yes'
+
+
+class TestStripOwnPythonpath:
+    """Очистка PYTHONPATH перед запуском внешних инструментов."""
+
+    def test_no_pythonpath(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Пустой PYTHONPATH не меняется."""
+        monkeypatch.delenv('PYTHONPATH', raising=False)
+        pycheck._strip_own_pythonpath()  # noqa: SLF001
+        assert 'PYTHONPATH' not in os.environ
+
+    def test_filters_own_and_empty_items(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Корень dl_utils и пустые элементы удаляются."""
+        own = str(pycheck.dl_root().resolve())
+        keep = str(tmp_path / 'keep')
+        monkeypatch.setenv('PYTHONPATH', os.pathsep.join(['', own, keep]))
+        pycheck._strip_own_pythonpath()  # noqa: SLF001
+        assert os.environ['PYTHONPATH'] == keep
+
+    def test_only_own_path_removed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Если остаётся пусто, переменная удаляется."""
+        own = str(pycheck.dl_root().resolve())
+        monkeypatch.setenv('PYTHONPATH', own)
+        pycheck._strip_own_pythonpath()  # noqa: SLF001
+        assert 'PYTHONPATH' not in os.environ
+
+    def test_unresolvable_item_kept(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Путь с ошибкой resolve сохраняется в PYTHONPATH."""
+        kept = str(tmp_path / 'b')
+
+        class BrokenPath:
+            def __init__(self, value: Any) -> None:
+                self.value = value
+
+            def resolve(self) -> None:
+                msg = 'broken'
+                raise OSError(msg)
+
+        monkeypatch.setattr(pycheck, 'Path', BrokenPath)
+        monkeypatch.setenv('PYTHONPATH', kept)
+        pycheck._strip_own_pythonpath()  # noqa: SLF001
+        assert os.environ['PYTHONPATH'] == kept
+
+
+class TestMainModule:
+    """Запуск pycheck как скрипта."""
+
+    def test_main_guard_exits(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """__main__ вызывает main и возвращает его код."""
+        monkeypatch.setattr(sys, 'argv', ['pycheck.py'])
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(SystemExit) as exc:
+            runpy.run_path(str(pycheck.__file__), run_name='__main__')
+        assert exc.value.code == 0

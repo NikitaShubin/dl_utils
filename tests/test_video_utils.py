@@ -1,10 +1,15 @@
 """test_video_utils.py - Тесты для модуля video_utils.py."""
 
+# Динамические аннотации используются в заглушках тестов.
+# ruff: noqa: ANN401
+
 import os
 import subprocess
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -18,6 +23,7 @@ from video_utils import (
     CompareTwoFilters,
     Concat,
     DrawSemanticSegments,
+    ImDistort,
     KerasModel,
     Mix,
     OptFlow,
@@ -33,6 +39,7 @@ from video_utils import (
     ViRead,
     ViSave,
     _filter_with_oom_fallback,
+    _find_broken_packets,
     _named_filter,
     _rescale_target_size,
     _resolve_cvals,
@@ -2157,3 +2164,219 @@ class TestFinalBranches:
             )
             assert kept > 0
             assert dropped == 0
+
+
+class TestFindBrokenPackets:
+    """Разбор пакетов видео через PyAV."""
+
+    def test_marks_broken_and_flushes(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Битый пакет попадает в broken, ошибка flush подавляется."""
+
+        class InvalidDataError(Exception):
+            pass
+
+        class FFmpegError(Exception):
+            pass
+
+        class Packet:
+            def __init__(self, pts: Any) -> None:
+                self.pts = pts
+
+        class Stream:
+            def decode(self, packet: Any) -> Any:
+                if packet is None:
+                    msg = 'flush'
+                    raise FFmpegError(msg)
+                if packet.pts == 2:
+                    raise InvalidDataError
+                return [1, 2]
+
+        class Container:
+            streams = types.SimpleNamespace(video=[Stream()])
+
+            def __enter__(self) -> Any:
+                return self
+
+            def __exit__(self, *args: object) -> Any:
+                return False
+
+            def demux(self, _stream: Any) -> Any:
+                return [Packet(0), Packet(None), Packet(2)]
+
+        fake_av = types.SimpleNamespace(
+            open=lambda _path: Container(),
+            InvalidDataError=InvalidDataError,
+            FFmpegError=FFmpegError,
+        )
+        monkeypatch.setattr(video_utils, 'av', fake_av)
+        packets, decoded, broken = _find_broken_packets(tmp_path / 'v.mp4')
+        assert packets == 2
+        assert decoded == 2
+        assert broken == {1}
+
+
+class TestImDistort:
+    """Геометрическое искажение изображений."""
+
+    def test_empty_and_errors(self) -> None:
+        """Без сетки вызовы падают."""
+        distort = ImDistort()
+        assert distort.meshgrid is None
+        with pytest.raises(ValueError, match='Координатная сетка не задана'):
+            distort(np.zeros((3, 3)))
+        with pytest.raises(ValueError, match='Координатная сетка не задана'):
+            distort + ImDistort((3, 3))
+
+    def test_build_from_shapes(self) -> None:
+        """Сетка строится из tuple, list, вектора и 3D-массива."""
+        assert ImDistort((2, 3)).meshgrid.shape == (2, 3, 2)
+        assert ImDistort([2, 3]).meshgrid.shape == (2, 3, 2)
+        assert ImDistort(np.array([2, 3])).meshgrid.shape == (2, 3, 2)
+        grid: np.ndarray = np.zeros((2, 2, 2), dtype=float)
+        assert ImDistort(grid).meshgrid is grid
+
+    def test_bad_shapes(self) -> None:
+        """Некорректные размеры сетки отвергаются."""
+        with pytest.raises(ValueError, match='Неожиданный размер'):
+            ImDistort(np.array([1, 2, 3]))
+        with pytest.raises(ValueError, match='Неожиданный размер'):
+            ImDistort(np.zeros((2, 3)))
+        with pytest.raises(ValueError, match='Неожиданный размер'):
+            ImDistort(np.zeros((2, 2, 3)))
+
+    def test_apply_to_2d_and_3d(self) -> None:
+        """Искажение применяется к серым и цветным изображениям и маскам."""
+        distort = ImDistort((4, 5))
+        assert distort(np.arange(20).reshape(4, 5)).shape == (4, 5)
+        assert distort(np.zeros((4, 5, 3))).shape == (4, 5, 3)
+        result = distort(np.arange(20).reshape(4, 5), mask_mode=True)
+        assert result.shape == (4, 5)
+
+    def test_bad_ndim(self) -> None:
+        """Четырёхмерное изображение не поддерживается."""
+        with pytest.raises(ValueError, match='Неожиданное число измерений'):
+            ImDistort((2, 2))(np.zeros((2, 2, 2, 2)))
+
+    def test_from_opt_flow(self) -> None:
+        """Сетка сдвигается на оптический поток."""
+        flow: np.ndarray = np.zeros((3, 4, 2), dtype=float)
+        flow[..., 1] = 1.0
+        distort = ImDistort.from_opt_flow(flow)
+        assert distort.meshgrid.shape == (3, 4, 2)
+        assert distort.meshgrid[0, 0, 1] == -1.0
+
+    def test_from_example(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Искажение оценивается через OptFlow."""
+
+        class FakeFlow:
+            def __call__(self, _source: Any, _target: Any) -> Any:
+                return np.ones((2, 3, 2))
+
+        monkeypatch.setattr(video_utils, 'OptFlow', FakeFlow)
+        distort = ImDistort.from_example(np.zeros((2, 3)), np.zeros((2, 3)))
+        assert distort.meshgrid.shape == (2, 3, 2)
+
+    def test_add(self) -> None:
+        """Сложение искажений применяет второе к сетке первого."""
+        first = ImDistort((2, 3))
+        second = ImDistort((2, 3))
+        result = first + second
+        assert result.meshgrid.shape == (2, 3, 2)
+
+
+class TestApplyVideoReadFailure:
+    """Пропуск кадра, который не удалось прочитать."""
+
+    def test_skips_unreadable_frame(  # noqa: C901
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """apply2video не падает на неудачном чтении кадра."""
+
+        class Capture:
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                self.reads = 0
+
+            def isOpened(self) -> Any:  # noqa: N802
+                return True
+
+            def get(self, _prop: Any) -> Any:
+                return 2.0
+
+            def set(self, _prop: Any, _value: Any) -> Any:
+                return True
+
+            def read(self) -> Any:
+                self.reads += 1
+                if self.reads == 1:
+                    return True, np.zeros((4, 4, 3), dtype=np.uint8)
+                return False, None
+
+            def release(self) -> None:
+                pass
+
+        class Writer:
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                pass
+
+            def write(self, _frame: Any) -> None:
+                pass
+
+            def release(self) -> None:
+                pass
+
+        monkeypatch.setattr(video_utils.cv2, 'VideoCapture', Capture)
+        monkeypatch.setattr(video_utils.cv2, 'VideoWriter', Writer)
+        monkeypatch.setattr(video_utils.cv2, 'VideoWriter_fourcc', lambda *_: 0)
+        inp = tmp_path / 'in.mp4'
+        inp.write_bytes(b'video')
+        apply2video(
+            lambda frame: frame,
+            str(inp),
+            str(tmp_path / 'out.mp4'),
+            verbose=False,
+            rescale=False,
+        )
+
+
+class TestCleanRemuxZeroValid:
+    """Перепаковка видео, в котором нет ни одного валидного пакета."""
+
+    def test_no_target_and_no_remux(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Пустой результат не создаётся, перепаковка не вызывается."""
+        src = tmp_path / 'in.avi'
+        src.write_bytes(b'video')
+        dst = tmp_path / 'out.avi'
+        dst.write_bytes(b'stale')
+        calls: list[tuple[Any, ...]] = []
+
+        def fake_remux(*args: Any) -> int:
+            calls.append(args)
+            return 0
+
+        monkeypatch.setattr(
+            video_utils,
+            '_find_broken_packets',
+            lambda _: (3, 0, {0, 1, 2}),
+        )
+        monkeypatch.setattr(video_utils, '_remux_good_packets', fake_remux)
+        kept, dropped = video_utils.clean_remux(
+            src,
+            dst,
+            rm_source=True,
+            full_check=False,
+        )
+        assert (kept, dropped) == (0, 3)
+        assert calls == []
+        assert not dst.exists()
+        # Без успешной записи исходник остаётся на месте:
+        assert src.exists()
