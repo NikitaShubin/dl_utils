@@ -69,8 +69,9 @@ tasks = tasks_auto_annottation(
 )
 ```
 
-`postprocess_filters` применяются в ходе авторазметки. Затем ноутбук строит
-превью через [`tasks2preview`](modules/cvat/visualization.md#превью-списка-задач)
+`tasks_auto_annottation` применяет `postprocess_filters` в ходе авторазметки.
+Затем ноутбук строит превью через
+[`tasks2preview`](modules/cvat/visualization.md#превью-списка-задач)
 и выгружает XML в проект CVAT через
 [`CVATSRV`](modules/cvat_srv/README.md). Функции работы с задачами описаны в
 [cvat](modules/cvat/README.md).

@@ -113,15 +113,15 @@ print(has_var_sufficient_elements(tensor, dim=1, correction=1))  # True
 
 `get_redused_shape` повторяет форму результата reduction без его вычисления.
 `has_var_sufficient_elements` проверяет, что элементов по выбранным осям
-больше `correction`; обе функции используются внутри `safe_var`.
+больше `correction`; обе функции вызывает `safe_var`.
 
 ## 🧱 Слои
 
 ### Слои Sender и Receiver
 
 `Sender` повышает разрешение транспонированной свёрткой с шагом
-`kernel_size`, `Receiver` понижает его свёрткой с прореживанием. Пара полезна
-в архитектурах, где признаки передаются между ветками разного масштаба.
+`kernel_size`, `Receiver` понижает его свёрткой с прореживанием. Используйте
+пару в архитектурах, где признаки передаются между ветками разного масштаба.
 
 ```python
 from pt_utils import Receiver

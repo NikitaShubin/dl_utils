@@ -31,8 +31,8 @@ print(classes.one2many['vehicle'])  # ['car', 'bus']
 ## 📖 JSON/YAML
 
 `obj2json` и `json2obj` работают с `.json`, `.jsonl` и `.jsonc`; `obj2yaml` и
-`yaml2obj` — с YAML. `obj2json(..., compact=True)` пишет JSON без отступов —
-удобно для больших файлов, которые читает только код.
+`yaml2obj` — с YAML. `obj2json(..., compact=True)` пишет JSON без отступов;
+для больших файлов, которые читает только код, используйте его.
 
 ```python
 from utils import obj2json
@@ -58,8 +58,8 @@ print(classes['bus'])  # vehicle
 
 ### Сохранить классификатор
 
-`save` по умолчанию пишет компактный обратный словарь; `type='many2one'`
-разворачивает его обратно:
+`save` по умолчанию пишет обратный словарь `one2many`; `type='many2one'` —
+прямой словарь:
 
 ```python
 from utils import ManyToOne

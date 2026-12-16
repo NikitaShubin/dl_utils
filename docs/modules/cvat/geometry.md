@@ -192,8 +192,8 @@ triangles = Triangle.poly2triangles(polygon.points)
 print(len(triangles), Triangle.triangles_area(triangles))
 ```
 
-`Triangle` используется внутри `CVATPoints.size()` для полигонов. Вручную его
-удобно применять для проверки площади сложных полигонов.
+`CVATPoints.size()` использует `Triangle` для полигонов. Вручную применяйте
+его для проверки площади сложных полигонов.
 
 ## ⚠️ Ограничения
 

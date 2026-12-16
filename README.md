@@ -26,7 +26,8 @@ sys.path.append('3rdparty/dl_utils')
 `notebooks/` это `../3rdparty/dl_utils`, из корня проекта —
 `3rdparty/dl_utils`.
 
-Для скрипта надёжнее считать путь от файла, а не от текущей директории:
+Для скрипта считайте путь от файла, а не от текущей директории — тогда он
+работает из любой папки:
 
 ```python
 # scripts/experiment.py
@@ -225,7 +226,7 @@ graph RL
     node_22 --> node_15;
 ```
 
-Граф собирается по фактическим импортам; как его обновить — в разделе
+Граф отражает фактические импорты; как его обновить — в разделе
 [«Граф зависимостей»](docs/development.md#-граф-зависимостей).
 
 ```python
@@ -252,15 +253,15 @@ draw_repo_dependency_graph()
   для LLM из заданной папки с текстовыми файлами
 - **[`check-py.sh`](docs/check-py.md "Перейти к документации")**: проверка
   качества Python-кода любого проекта (`pytest` с покрытием,
-  `ruff format`/`check` и `mypy`); по умолчанию правила берутся из `dl_utils`,
-  `-p` — из проекта
+  `ruff format`/`check` и `mypy`); по умолчанию `check-py.sh` берёт правила
+  из `dl_utils`, `-p` — из проекта
 - **[`check-infra.sh`](docs/check-infra.md "Перейти к документации")**: линтинг
   инфраструктурных файлов любого проекта: docker-compose (`dclint`),
   `Dockerfile`/`*.Dockerfile` (`hadolint`), shell-скрипты (`shellcheck`),
   Markdown (`markdownlint`); `-p` включает правила проекта
 - **[`check.sh`](docs/check.md "Перейти к документации")**: комбинированная
-  проверка (`check-py.sh` + `check-infra.sh`); аргументы передаются обоим
-  скриптам
+  проверка (`check-py.sh` + `check-infra.sh`); `check.sh` передаёт аргументы
+  обоим скриптам
 
 ---
 
