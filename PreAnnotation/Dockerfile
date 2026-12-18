@@ -1,5 +1,5 @@
 # hadolint global ignore = DL3008  # Не фиксируем версии, т.к. в этом образе нужны свежие пакеты
-FROM pytorch/pytorch:2.5.1-cuda12.1-cudnn9-runtime
+FROM pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
 
 ARG WORKSPACE='/workspace'       # Рабочая папка
 # hadolint ignore=DL3064
@@ -36,8 +36,8 @@ ENV LANG=C.UTF-8
 ARG PIPPARAMS="--no-cache-dir"  # Отключаем кеш
 ARG PIP="python -m pip"
 ARG PYTHONMODULES="                                                      \
-    # Фиксируем версии PyTorch и совместимых пакетов:                    \
-    torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1                   \
+    # Фиксируем версии PyTorch с поддержкой RTX 5090 (sm_120):           \
+    torch==2.15.0 torchvision==0.29.2                                    \
                                                                          \
     # Совместимая версия transformers для Grounding Dino                 \
     transformers==4.27.1                                                 \
