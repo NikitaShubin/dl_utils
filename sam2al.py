@@ -769,7 +769,7 @@ class SAM2:
                         # Если маска не опустела и после векторизации, то
                         # преводим её в строку датафрейма и добавляем в
                         # список:
-                        if points is None:
+                        if not points:
                             continue
                         obj_dfs.append(points.to_dfrow(track_id=obj_id,
                                                        label=label,

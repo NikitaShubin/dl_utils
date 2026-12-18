@@ -1062,13 +1062,12 @@ class TestCVATPointsMultiPoly:
         )
         assert np.array_equal(CVATPoints(polygon).get_split_inds(), [3])
 
-    def test_get_split_inds_four_duplicates_raise(self) -> None:
-        """Четыре одинаковые точки подряд автоматически не расщепить."""
+    def test_get_split_inds_four_duplicates(self) -> None:
+        """Четыре одинаковые точки подряд делятся на две пары."""
         polygon: np.ndarray = np.array(
             [[0, 0], [10, 0], [10, 10], [10, 10], [10, 10], [10, 10], [0, 10]],
         )
-        with pytest.raises(IndexError, match='более 3х точек'):
-            CVATPoints(polygon).get_split_inds()
+        assert np.array_equal(CVATPoints(polygon).get_split_inds(), [3, 5])
 
     def test_split_multipoly_non_polygon(self) -> None:
         """Прямоугольник возвращается одной копией."""

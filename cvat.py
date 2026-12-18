@@ -1283,6 +1283,9 @@ class CVATPoints:
 
         # Если это многоугольник - возвращаем его площадь:
         elif self.type == 'polygon':
+            # Площадь вырожденного контура (менее 3 точек) равна нулю:
+            if len(self.points) < 3:
+                return 0
             return Triangle.poly_area(self.points)
         # Результат может быть отрицательным!
 
@@ -1636,12 +1639,30 @@ class CVATPoints:
 
         # Тип многоугольника:
         elif self.type in {'polygon', 'polyline', 'points'}:
+            # Пустой контур нельзя представить корректной строкой точек:
+            if len(self.points) == 0:
+                msg = (f'Невозможно сохранить пустой контур типа '
+                       f'"{self.type}" в XML CVAT!')
+                raise ValueError(msg)
+
             args.append(self.type)
 
             # Параметры многоугольника:
             kwargs = {}
+
+            # CVAT требует не менее трёх точек для полигона и двух для
+            # ломаной, поэтому вырожденный контур дополняем повтором
+            # последней точки:
+            points = self.points
+            min_points = {'polygon': 3, 'polyline': 2, 'points': 1}[self.type]
+            if len(points) < min_points:
+                points = np.vstack([
+                    points,
+                    np.repeat(points[-1:], min_points - len(points), axis=0),
+                ])
+
             kwargs['points'] = ';'.join(['%f,%f' % tuple(point)
-                                         for point in self.points])
+                                         for point in points])
 
         # Тип тега:
         elif self.type == 'tag':
@@ -1809,37 +1830,33 @@ class CVATPoints:
 
         # Если фигура - многоугольник, содержащий более 3х точек:
         if self.type == 'polygon' and len(self) > 3:
+            n = len(self)
 
-            # Формируем список индексов двух одинаковых точек, идущих в
-            # контуре подрят:
-            split_inds = np.where((
-                self.points == self.shift_list()).all(1))[0]
-            # Ищем пересечение множеств индексов, от которых идёт совпадение
-            # значений со сдвигом на 1.
+            # Признак совпадения каждой точки с предыдущей (с замыканием):
+            eq_prev = (self.points == self.shift_list()).all(axis=1)
 
-            # Определяем, есть ли в контуре три одинаковые точки, идущие
-            # подрят:
-            inds2del = set(split_inds) & \
-                set(np.where((self.points == self.shift_list(2)).all(1))[0])
-            # Ищем пересечение множеств индексов, от которых идёт совпадение
-            # значений со сдвигом на 1 и 2
+            # Если совпадений нет, то разбивать нечего:
+            if not eq_prev.any():
+                return np.array([], dtype=int)
 
-            # Если есть:
-            if inds2del:
+            # Если все точки совпадают, то считаем началом нулевую:
+            if eq_prev.all():
+                return np.arange(1, n, 2)
 
-                # Если в контуре есть 4 и более одинаковых точек, идущих
-                # подрят, то у нас проблемы:
-                if inds2del & set(np.where((
-                        self.points == self.shift_list(3)).all(1))[0]):
-                    raise IndexError(
-                        'В контуре совпадают более 3х точек подряд!\n' +
-                        'Этот контур уже нельзя разбить автоматически!')
+            # Начинаем обход с первой точки, отличной от предыдущей, чтобы
+            # ряды совпадающих точек не разрывались на замыкании:
+            start = int(np.where(~eq_prev)[0][0])
+            order = np.r_[start:n, :start]
+            eq_prev = eq_prev[order]
 
-                # Отбрасываем ненужные индексы:
-                split_inds = np.array(
-                    sorted(list(set(split_inds) - set(inds2del))))
+            # В каждом ряду одинаковых точек метками разбиения являются
+            # каждая вторая точка, начиная со второй (нечётные позиции):
+            last_diff = np.maximum.accumulate(
+                np.where(~eq_prev, np.arange(n), -1))
+            run_pos = np.arange(n) - last_diff
+            split_inds = order[eq_prev & (run_pos % 2 == 1)]
 
-            return split_inds
+            return np.sort(split_inds)
 
         # Если фигура - не мгогоугольник, то возвращаем пустой список:
         else:
@@ -1889,6 +1906,9 @@ class CVATPoints:
         '''
         Собирает один контур из нескольких.
         '''
+        # Отбрасываем только пустые контуры, одноточечные сохраняем:
+        poly_list = [poly for poly in poly_list if len(poly)]
+
         # Если контуров реально несколько, то действительно объединяем:
         if len(poly_list) > 1:
 
@@ -2209,8 +2229,8 @@ class CVATPoints:
 
     # Отбрасывает метки мультиконтурности (убирает повторяющиеся точки):
     def fuse_multipoly(self):
-        # Немногоугольники возвращаем без изменений:
-        if self.type != 'polygon':
+        # Немногоугольники и пустой контур возвращаем без изменений:
+        if self.type != 'polygon' or len(self.points) == 0:
             return self.copy()
 
         points = list(self.points)  # Формируем список точек
@@ -2225,6 +2245,10 @@ class CVATPoints:
         for ind in range(len(self.points)):
             if (points[ind] != points[ind + 1]).any():
                 points_.append(points[ind])
+
+        # Если все точки совпадали, оставляем одну, а не пустой контур:
+        if not points_:
+            points_ = [self.points[0]]
 
         # Собираем из списка новый массив точек:
         return type(self)(np.array(points_), self.type,
@@ -2253,7 +2277,7 @@ class CVATPoints:
 
         # Убираем лишнее измерение в каждом контуре и оставляем лишь те
         # контуры, что вообще содержат точки:
-        contours = [contour.squeeze().astype(int)
+        contours = [contour.reshape(-1, 2).astype(int)
                     for contour in contours if len(contour)]
         # Также переводим координаты в целочисленный тип.
 
