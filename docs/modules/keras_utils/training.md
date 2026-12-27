@@ -7,8 +7,8 @@
 
 ## 🚀 Примеры
 
-В примерах функции принимают уже созданные `model`, `train_ds`, `val_ds` и
-`test_ds` — Keras-совместимые модели и датасеты.
+В примерах функции принимают уже созданные `model`, `train_ds`, `val_ds`,
+`test_ds` и `history` — Keras-совместимые модели, датасеты и историю обучения.
 
 ```python
 # Добавить F-меру в метрики обучения
@@ -34,6 +34,8 @@ def fit_with_warmup(model, train_ds):
 # Сохранить историю и показать графики
 from pathlib import Path
 
+from matplotlib import pyplot as plt
+
 from keras_utils import KerasHistory
 
 def save_history(history, path='logs/hist.yaml'):
@@ -41,6 +43,7 @@ def save_history(history, path='logs/hist.yaml'):
     kh = KerasHistory(history)
     kh.save(path)
     kh.show()
+    plt.show()
 ```
 
 ```python
@@ -210,11 +213,12 @@ import signal
 
 from keras_utils import DoOnKill
 
-callback = DoOnKill(
-    stop_on='on_epoch_end',
-    stop_signals=[signal.SIGTERM, signal.SIGINT],
-)
-model.fit(train_ds, epochs=100, callbacks=[callback])
+def fit_with_kill_handler(model, train_ds):
+    callback = DoOnKill(
+        stop_on='on_epoch_end',
+        stop_signals=[signal.SIGTERM, signal.SIGINT],
+    )
+    model.fit(train_ds, epochs=100, callbacks=[callback])
 ```
 
 ### Перекомпилировать после разморозки
@@ -276,15 +280,21 @@ kh = KerasHistory.from_csv('logs/history.csv')
 ```
 
 `group()` собирает метрики в словарь `имя → {train, val, test}`, а `show()`
-рисует графики и подсвечивает фоном изменение `lr`.
+рисует графики и подсвечивает фоном изменение `lr`. `show()` создаёт фигуру,
+но не вызывает `plt.show()`. В примере выше показ сделан отдельно. Для
+перерисовки в конце каждой эпохи используйте
+[`PlotHistory`](#рисовать-графики-по-ходу-обучения).
 
 ## 🎛️ Скорость обучения
 
 ### Прогрев скорости обучения
 
-Первые `steps` батчей скорость линейно растёт от нуля до исходного значения.
-`restart()` запускает прогрев заново в середине обучения. Пример есть в
-разделе [«Примеры»](#-примеры).
+`Warmup` запоминает текущую скорость обучения как целевую на первом батче.
+На первом батче счётчик становится равен 1, скорость — `target_lr / steps`.
+Затем она линейно растёт до `target_lr` на `steps`-м батче. После `steps`
+батчей колбек скорость не меняет. `restart()` сбрасывает счётчик и заново
+запоминает текущую скорость как целевую. Пример есть в разделе
+[«Примеры»](#-примеры).
 
 ## 📈 Графики
 
@@ -331,8 +341,9 @@ def fit_with_tensorboard(model, train_ds):
 
 - `MaxFscore` наследует `keras.metrics.AUC` и рассчитан на бинарную
   сегментацию; для многоклассовой нужен отдельный экземпляр на класс.
-- `KerasHistory.show()` использует `matplotlib` и не подходит для серверного
-  обучения без дисплея.
+- `KerasHistory.show()` только создаёт фигуру `matplotlib` и не вызывает
+  `plt.show()`: покажите график явно или используйте `PlotHistory` с
+  `show=True`.
 - `Warmup` меняет `optimizer.learning_rate` как атрибут; в некоторых версиях
   Keras это не обновляет переменную оптимизатора.
 - `DoOnKill` вешает обработчики сигналов только в главном потоке.

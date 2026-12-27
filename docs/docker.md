@@ -69,11 +69,13 @@ export OLLAMA_HOST='http://localhost:11434'
 | `OPENCODE_WEB_PASS` | не задан | веб-сервер не запускается |
 | `OPENCODE_WEB_PORT` | `8000` | порт OpenCode Web |
 | `OPENCODE_CLI_PORT` | `4097` | порт фонового сервиса для TUI |
-| `OLLAMA_HOST` | не задан | автонастройка провайдеров не выполняется |
+| `OLLAMA_HOST` | не задан | `ollm_utils.py` не запрашивает модели Ollama |
 
 `JUPYTER_PASS` и `OPENCODE_WEB_PASS` — пароли; без них соответствующая
 защита не включается. `OLLAMA_HOST` при заданном значении заставляет
-`ollm_utils` настроить провайдеры для Jupyter-AI и OpenCode.
+`ollm_utils.py` запросить модели и настроить их для Jupyter-AI и OpenCode.
+Без переменной `docker/cmd.sh` всё равно запускает `ollm_utils.py`, но список
+серверов пуст.
 
 ## 📂 Что монтируется
 

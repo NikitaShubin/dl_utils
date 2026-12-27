@@ -65,7 +65,7 @@ from utils import flatten_list, unflatten_list
 
 nested = [[1, 2], [3, [4, 5]]]
 flat = flatten_list(nested)              # [1, 2, 3, 4, 5]
-same = unflatten_list(flat, shape=[5])   # тот же плоский список
+flat_copy = unflatten_list(flat, shape=[5])  # новая копия [1, 2, 3, 4, 5]
 grid = unflatten_list(flat[:4], shape=[2, 2])
 ```
 

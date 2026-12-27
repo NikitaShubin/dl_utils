@@ -7,6 +7,11 @@
 [`cvat.py`](cvat/README.md), [`video_utils.py`](video_utils.md),
 [`utils.py`](utils/README.md), `numpy`, `pandas`, `tqdm`.
 
+Примеры читают локальные файлы `data/video.mp4` и `frame_01.jpg`: это
+заглушки, подставьте свои пути. `preview.jpg` создаёт пример визуализации.
+Файлы моделей `yolo11n.pt` и `yolo11n-seg.pt` должны быть доступны локально
+или скачиваются Ultralytics.
+
 ## 🚀 Примеры
 
 ```python

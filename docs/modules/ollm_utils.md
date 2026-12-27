@@ -117,14 +117,14 @@ print(url2tags(f'https://ollama.com/library/{model.split(":")[0]}'))
 заголовков (`agent.title`) и sharing сессий (`share`). Если бинарник
 `opencode` не найден, возвращается пустая строка.
 
-### Запустить настройку целиком
+При запуске как скрипта модуль вызывает обе настройки. Так `docker/cmd.sh`
+настраивает Jupyter AI и OpenCode при старте контейнера. Запустите модуль
+напрямую:
 
 ```bash
+# Настроить Jupyter AI и OpenCode по OLLAMA_HOST.
 python ollm_utils.py
 ```
-
-При запуске как скрипта модуль вызывает обе настройки. Так `docker/cmd.sh`
-настраивает Jupyter AI и OpenCode при старте контейнера.
 
 ## 🔗 Адрес
 

@@ -145,7 +145,8 @@ print(len(restored))
 
 `get_annotations` не перезаписывает существующий файл и сам создаёт папку.
 Если указать `.zip`, архив сохранится целиком; иначе из него извлекается
-`annotations.*`.
+`annotations.*`. Для примера ниже нужны существующий файл разметки
+`exports/Task 1.xml` и папка `exports`: `export` не создаёт папку назначения.
 
 ```python
 from cvat_srv import CVATSRV
