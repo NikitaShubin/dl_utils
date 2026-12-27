@@ -74,6 +74,7 @@ const elements = {
   toc: document.getElementById('toc'),
   tocToggle: document.getElementById('toc-toggle'),
   tocCollapse: document.getElementById('toc-collapse'),
+  tocResizer: document.getElementById('toc-resizer'),
   tocList: document.getElementById('toc-list'),
   tocInline: document.getElementById('toc-inline'),
   tocInlineList: document.getElementById('toc-inline-list'),
@@ -3107,6 +3108,7 @@ function init() {
       panel: elements.toc,
       toggle: elements.tocToggle,
       collapse: elements.tocCollapse,
+      resizer: elements.tocResizer,
     },
   });
   lightboxController = bindThemeAndLightboxEvents();

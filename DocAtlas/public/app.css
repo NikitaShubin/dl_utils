@@ -617,11 +617,11 @@ input {
   background: var(--surface-strong);
 }
 
-.sidebar-resizer {
+.sidebar-resizer,
+.toc-resizer {
   position: absolute;
   z-index: 5;
   top: 0;
-  right: -4px;
   bottom: 0;
   width: 8px;
   cursor: col-resize;
@@ -629,7 +629,16 @@ input {
   touch-action: none;
 }
 
-.sidebar-resizer::after {
+.sidebar-resizer {
+  right: -4px;
+}
+
+.toc-resizer {
+  left: -4px;
+}
+
+.sidebar-resizer::after,
+.toc-resizer::after {
   content: "";
   position: absolute;
   top: 0;
@@ -642,11 +651,15 @@ input {
 
 .sidebar-resizer:hover::after,
 .sidebar-resizer:focus-visible::after,
-body.sidebar-resizing .sidebar-resizer::after {
+.toc-resizer:hover::after,
+.toc-resizer:focus-visible::after,
+body.sidebar-resizing .sidebar-resizer::after,
+body.toc-resizing .toc-resizer::after {
   background: var(--accent);
 }
 
-body.sidebar-resizing {
+body.sidebar-resizing,
+body.toc-resizing {
   cursor: col-resize;
   user-select: none;
 }
@@ -823,7 +836,8 @@ body.sidebar-resizing {
   transition: margin-left 0.18s ease, margin-right 0.18s ease;
 }
 
-body.sidebar-resizing .main {
+body.sidebar-resizing .main,
+body.toc-resizing .main {
   transition: none;
 }
 

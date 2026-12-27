@@ -390,6 +390,107 @@ test('браузерный E2E: навигация, поиск, рендерин
     /Скрыть содержание/,
   );
 
+  // Ширина правой панели меняется перетаскиванием, клавиатурой и запоминается.
+  assert.equal(
+    await page.locator('#toc-resizer').getAttribute('aria-valuenow'),
+    '216',
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '216px',
+  );
+  const tocResizerBox = await page.locator('#toc-resizer').boundingBox();
+  assert.ok(tocResizerBox);
+  const resizerX = tocResizerBox.x + tocResizerBox.width / 2;
+  const resizerY = tocResizerBox.y + tocResizerBox.height / 2;
+  await page.mouse.move(resizerX, resizerY);
+  await page.mouse.down();
+  await page.mouse.move(resizerX - 64, resizerY, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => localStorage.getItem('docatlas:toc-width') === '280',
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '280px',
+  );
+  const tocLayout = await page.evaluate(() => {
+    const content = document
+      .getElementById('content-shell')
+      .getBoundingClientRect();
+    const toc = document.getElementById('toc').getBoundingClientRect();
+    return { contentRight: content.right, tocLeft: toc.left };
+  });
+  assert.ok(tocLayout.contentRight <= tocLayout.tocLeft);
+  await page.locator('#toc-resizer').focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '296px',
+  );
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem('docatlas:toc-width')),
+    '296',
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('#article h1');
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '296px',
+  );
+  assert.equal(
+    await page.locator('#toc-resizer').getAttribute('aria-valuenow'),
+    '296',
+  );
+  await page.locator('#toc-resizer').focus();
+  await page.keyboard.press('End');
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '480px',
+  );
+  await page.keyboard.press('Home');
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '200px',
+  );
+  await page.locator('#toc-resizer').dblclick();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '216px',
+  );
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem('docatlas:toc-width')),
+    '216',
+  );
+  await page.keyboard.press('ArrowRight');
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '200px',
+  );
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.style.getPropertyValue('--toc-w'),
+    ),
+    '216px',
+  );
+
   // Печать: меню из трёх вариантов и подготовка печатного представления.
   await page.evaluate(() => {
     window.__printCalls = 0;
