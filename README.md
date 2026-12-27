@@ -282,6 +282,8 @@ draw_repo_dependency_graph()
   зависимостей
 - [Проверки](docs/check-common.md): цели, режимы, флаги и коды возврата
   чекеров
+- [DocAtlas](docs/docatlas.md): локальный просмотр Markdown-документации,
+  поиск, диагностика и API
 - [Docker-окружение](docs/docker.md): запуск контейнера, вход и переменные
   окружения
 - [Предразметка](docs/preannotation.md): сценарии Detection и Segmentation

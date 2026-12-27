@@ -304,6 +304,7 @@
 - `docs/check-common.md` — справочник.
 - `docs/check.md`, `docs/check-py.md`, `docs/check-infra.md` — инструмент.
 - `docs/docker.md` — руководство.
+- `docs/docatlas.md` — руководство.
 - `docs/preannotation.md` — руководство.
 - `docs/modules/**` — модуль или справочник; вложенные `README.md` — индексы
   модулей, а не точки входа.

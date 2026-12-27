@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>DocAtlas</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/vendor/katex.min.css" />
+    <link rel="stylesheet" href="/assets/vendor/highlight.css" />
+    <link rel="stylesheet" href="/assets/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <button
+        type="button"
+        class="menu-toggle"
+        id="menu-toggle"
+        aria-label="Скрыть панель документов"
+        aria-expanded="true"
+        aria-controls="sidebar"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            d="M4 7h16M4 12h16M4 17h16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+
+      <a class="brand" id="brand-link" href="/" aria-label="DocAtlas — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24">
+            <rect x="2" y="3" width="24" height="22" rx="5" fill="currentColor" />
+            <path
+              d="M8.5 8.5h7.5a4 4 0 0 1 0 8H8.5zM8.5 16.5h9"
+              fill="none"
+              stroke="#fff"
+              stroke-width="2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
+        <span class="brand-name" id="brand-name">DocAtlas</span>
+      </a>
+
+      <div class="search" id="search-wrap" role="search">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18">
+            <circle
+              cx="10.5"
+              cy="10.5"
+              r="6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="m15.2 15.2 4.3 4.3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          role="combobox"
+          placeholder="Поиск…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Поиск по документации"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-controls="search-results"
+          aria-expanded="false"
+        />
+        <kbd class="search-hint" id="search-hint" aria-hidden="true">/</kbd>
+        <div class="search-panel" id="search-panel" hidden>
+          <div class="search-filter-bar">
+            <label class="search-filter-label" for="search-folder">Папка</label>
+            <select id="search-folder" class="search-folder" aria-label="Фильтр поиска по папке">
+              <option value="">Все папки</option>
+            </select>
+            <span class="search-syntax-hint" aria-hidden="true">"фраза" · path:docs</span>
+          </div>
+          <div
+            class="search-results"
+            id="search-results"
+            role="listbox"
+            aria-label="Подсказки и результаты поиска"
+            aria-live="polite"
+            hidden
+          ></div>
+        </div>
+      </div>
+
+      <div class="topbar-actions" role="group" aria-label="Инструменты просмотра">
+        <button
+          type="button"
+          class="topbar-action diagnostics-toggle"
+          id="diagnostics-toggle"
+          aria-label="Открыть диагностику документации"
+          aria-controls="diagnostics-panel"
+          aria-expanded="false"
+          title="Диагностика документации"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              d="M3 12h4l2.2-6 4.1 12L15.8 12H21"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="topbar-action-label">Диагностика</span>
+          <span class="diagnostics-badge" id="diagnostics-badge" hidden></span>
+        </button>
+
+        <div class="print-control" id="print-control">
+          <button
+            type="button"
+            class="topbar-action"
+            id="print-toggle"
+            aria-label="Печать"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="print-menu"
+            title="Печать"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <rect
+                x="7"
+                y="14"
+                width="10"
+                height="6"
+                rx="1"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              />
+            </svg>
+          </button>
+          <div
+            class="print-menu"
+            id="print-menu"
+            role="menu"
+            aria-labelledby="print-toggle"
+            hidden
+          >
+            <button
+              type="button"
+              class="print-menu-item"
+              id="print-selection"
+              role="menuitem"
+              data-print-mode="selection"
+              disabled
+            >
+              <span class="print-menu-label">Выделенный фрагмент</span>
+              <span class="print-menu-hint">Только выделенный текст</span>
+            </button>
+            <button
+              type="button"
+              class="print-menu-item"
+              id="print-current"
+              role="menuitem"
+              data-print-mode="current"
+            >
+              <span class="print-menu-label">Текущий документ</span>
+              <span class="print-menu-hint">Весь открытый документ</span>
+            </button>
+            <button
+              type="button"
+              class="print-menu-item"
+              id="print-all"
+              role="menuitem"
+              data-print-mode="all"
+            >
+              <span class="print-menu-label">Вся документация</span>
+              <span class="print-menu-hint">Все документы по порядку</span>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="topbar-action"
+          id="theme-toggle"
+          aria-label="Включить тёмную тему"
+          title="Светлая тема — включить тёмную"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-theme-icon="light"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-theme-icon="dark"
+            hidden
+          >
+            <path
+              d="M20 14.2A8.5 8.5 0 0 1 9.8 4a8.5 8.5 0 1 0 10.2 10.2z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-action"
+          id="width-toggle"
+          aria-label="Стандартная ширина 620px — переключить на широкую"
+          title="Стандартная ширина (620px) — переключить на широкую"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-width-icon="normal"
+          >
+            <rect
+              x="8"
+              y="5"
+              width="8"
+              height="14"
+              rx="1.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-width-icon="wide"
+            hidden
+          >
+            <rect
+              x="5"
+              y="5"
+              width="14"
+              height="14"
+              rx="1.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            data-width-icon="full"
+            hidden
+          >
+            <rect
+              x="3"
+              y="5"
+              width="18"
+              height="14"
+              rx="1.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-action"
+          id="toc-toggle"
+          aria-label="Показать содержание"
+          aria-expanded="false"
+          aria-controls="toc"
+          title="Показать содержание"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect
+              x="3"
+              y="5"
+              width="18"
+              height="14"
+              rx="2"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="M15 5v14M6 9h6M6 12.5h6M6 16h6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar" aria-label="Документы">
+        <div class="sidebar-head">
+          <span class="sidebar-title">Документы</span>
+          <div class="sidebar-head-actions">
+            <span class="sidebar-count" id="doc-count"></span>
+            <button
+              type="button"
+              class="sidebar-collapse"
+              id="sidebar-collapse"
+              aria-label="Скрыть панель документов"
+              title="Скрыть панель документов"
+              aria-controls="sidebar"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path
+                  d="m14 6-6 6 6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <nav class="tree" id="tree" aria-label="Дерево документов"></nav>
+        <div class="sidebar-foot" id="sidebar-root" title="Корень документации" hidden></div>
+        <div
+          class="sidebar-resizer"
+          id="sidebar-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Ширина панели документов"
+          aria-valuemin="220"
+          aria-valuemax="520"
+          aria-valuenow="292"
+          title="Потяните, чтобы изменить ширину. Двойной щелчок сбрасывает."
+          tabindex="0"
+        ></div>
+      </aside>
+      <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+      <main class="main" id="main">
+        <div class="content-shell" id="content-shell">
+          <details class="toc-inline" id="toc-inline" hidden>
+            <summary>Содержание</summary>
+            <nav class="toc-list" id="toc-inline-list" aria-label="Содержание документа"></nav>
+          </details>
+          <nav class="doc-path breadcrumbs" id="doc-path" aria-label="Хлебные крошки" hidden></nav>
+          <div class="loading" id="loading" role="status">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            Загрузка документации…
+          </div>
+          <article class="markdown-body" id="article" hidden></article>
+          <nav class="doc-pager" id="doc-pager" aria-label="Соседние документы" hidden></nav>
+        </div>
+      </main>
+    </div>
+
+    <aside class="toc" id="toc" aria-label="Содержание документа" hidden>
+      <div class="sidebar-head">
+        <span class="sidebar-title">Содержание</span>
+        <button
+          type="button"
+          class="sidebar-collapse"
+          id="toc-collapse"
+          aria-label="Скрыть содержание"
+          title="Скрыть содержание"
+          aria-controls="toc"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="m9 6 6 6-6 6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <nav class="toc-list" id="toc-list" aria-label="Содержание документа"></nav>
+    </aside>
+
+    <div class="panel-backdrop" id="diagnostics-backdrop" hidden></div>
+    <aside
+      class="diagnostics-panel"
+      id="diagnostics-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="diagnostics-title"
+      hidden
+    >
+      <header class="diagnostics-head">
+        <div>
+          <h2 id="diagnostics-title">Диагностика документации</h2>
+          <p class="diagnostics-meta" id="diagnostics-generated"></p>
+        </div>
+        <div class="diagnostics-head-actions">
+          <button type="button" class="button-secondary" id="diagnostics-refresh">
+            Обновить
+          </button>
+          <button
+            type="button"
+            class="panel-close"
+            id="diagnostics-close"
+            aria-label="Закрыть диагностику"
+            title="Закрыть"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                d="m6 6 12 12M18 6 6 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div class="diagnostics-tabs" role="tablist" aria-label="Вид отчёта">
+        <button
+          type="button"
+          class="diagnostics-tab is-active"
+          id="diagnostics-tab-issues"
+          role="tab"
+          aria-selected="true"
+          aria-controls="diagnostics-issues-pane"
+          data-diagnostics-tab="issues"
+        >
+          Проблемы
+        </button>
+        <button
+          type="button"
+          class="diagnostics-tab"
+          id="diagnostics-tab-json"
+          role="tab"
+          aria-selected="false"
+          aria-controls="diagnostics-json-pane"
+          data-diagnostics-tab="json"
+        >
+          JSON
+        </button>
+      </div>
+      <div class="diagnostics-body">
+        <div id="diagnostics-issues-pane" role="tabpanel" aria-labelledby="diagnostics-tab-issues">
+          <div class="diagnostics-summary" id="diagnostics-summary"></div>
+          <div class="diagnostics-list" id="diagnostics-issues"></div>
+        </div>
+        <div id="diagnostics-json-pane" role="tabpanel" aria-labelledby="diagnostics-tab-json" hidden>
+          <div class="diagnostics-json-actions">
+            <button type="button" class="button-secondary" id="diagnostics-copy-json">
+              Копировать JSON
+            </button>
+          </div>
+          <pre class="diagnostics-json" id="diagnostics-json"></pre>
+        </div>
+      </div>
+    </aside>
+
+    <div
+      class="image-lightbox"
+      id="image-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Увеличенное изображение"
+      hidden
+    >
+      <button
+        type="button"
+        class="lightbox-close"
+        id="lightbox-close"
+        aria-label="Закрыть изображение"
+        title="Закрыть"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path
+            d="m6 6 12 12M18 6 6 18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+      <img id="lightbox-image" alt="" />
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="print-root" id="print-root" aria-hidden="true"></div>
+
+    <script src="/assets/vendor/runtime.js"></script>
+    <script type="module" src="/assets/js/app.js"></script>
+  </body>
+</html>

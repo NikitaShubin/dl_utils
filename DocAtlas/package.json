@@ -1,0 +1,32 @@
+{
+  "name": "docatlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Локальный просмотр Markdown-документации в браузере",
+  "bin": {
+    "docatlas": "./docatlas"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node ./docatlas",
+    "test": "node --test tests/*.test.mjs",
+    "update-bundle": "node ./tools/build-bundle.mjs",
+    "check-bundle": "node ./tools/build-bundle.mjs --check"
+  },
+  "dependencies": {
+    "@mermaid-js/layout-elk": "13.0.0",
+    "dompurify": "3.5.2",
+    "highlight.js": "11.13.0",
+    "katex": "0.19.3",
+    "markdown-it": "15.2.1",
+    "markdown-it-footnote": "4.1.0",
+    "markdown-it-task-lists": "2.1.1",
+    "mermaid": "13.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
