@@ -18,29 +18,29 @@ import { createDocAtlasServer } from './server.js';
 
 function usage() {
   return [
-    `${APP_NAME}: локальный просмотр Markdown-документации`,
+    `${APP_NAME}: просмотр Markdown-документации`,
     '',
-    `Использование: ${CLI_NAME} [путь] [--host HOST] [--port PORT] [--all] [--no-open] [--token TOKEN] [-d|--detach] [--diagnostics]`,
+    `Использование: ${CLI_NAME} [--host HOST] [--port PORT] [--all] [--open] [--token TOKEN] [-d|--detach] [--diagnostics] [путь]`,
     '',
     'Аргументы:',
-    '  путь          папка проекта или путь к стартовому Markdown; по умолчанию текущая папка',
     `  --host HOST   адрес прослушивания; по умолчанию ${DEFAULT_HOST}`,
     `  --port PORT   порт; по умолчанию ${DEFAULT_PORT}`,
     '  --all         показывать все .md, а не только достижимые от README.md',
-    '  --no-open     не открывать браузер',
+    '  --open        открывать браузер; по умолчанию не открывать',
     '  -d, --detach  запустить сервер в фоне и выйти',
     '  --token TOKEN требовать токен доступа к серверу',
     '  --diagnostics напечатать JSON-отчёт диагностики для CI',
     '  -h, --help    показать справку',
     '  -v, --version показать версию',
+    '  путь          папка проекта или путь к стартовому Markdown; по умолчанию текущая папка',
     '',
     'Примеры:',
     `  ${CLI_NAME}`,
-    `  ${CLI_NAME} docs/README.md`,
-    `  ${CLI_NAME} /path/to/repo --port 8766`,
-    `  ${CLI_NAME} --host 0.0.0.0 --port 8765 --no-open --token secret`,
-    `  ${CLI_NAME} . --host 0.0.0.0 --no-open --token secret -d`,
-    `  ${CLI_NAME} --diagnostics .`,
+    `  ${CLI_NAME} -d`,
+    `  ${CLI_NAME} --open docs/README.md`,
+    `  ${CLI_NAME} --host 127.0.0.1 --port 8766`,
+    `  ${CLI_NAME} --token secret -d`,
+    `  ${CLI_NAME} --diagnostics docs/README.md`,
   ].join('\n');
 }
 
@@ -61,7 +61,7 @@ export function parseArguments(argv) {
     host: DEFAULT_HOST,
     port: DEFAULT_PORT,
     all: false,
-    open: true,
+    open: false,
     token: null,
     detach: false,
     diagnostics: false,
@@ -94,8 +94,8 @@ export function parseArguments(argv) {
       options.all = true;
       continue;
     }
-    if (argument === '--no-open') {
-      options.open = false;
+    if (argument === '--open') {
+      options.open = true;
       continue;
     }
     if (argument === '-d' || argument === '--detach') {
@@ -250,7 +250,7 @@ function notifyParent(message) {
   }
 }
 
-async function runDetached(argv, options) {
+async function runDetached(argv) {
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docatlas-'));
   const logPath = path.join(logDir, 'docatlas.log');
   const logFd = fs.openSync(logPath, 'a', 0o600);
@@ -441,7 +441,7 @@ export async function runCli(argv) {
   }
 
   if (options.detach) {
-    return await runDetached(argv, options);
+    return await runDetached(argv);
   }
 
   let server;

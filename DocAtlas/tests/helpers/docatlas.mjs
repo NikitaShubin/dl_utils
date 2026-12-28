@@ -41,7 +41,7 @@ export async function startDocAtlasServer(root, extraArgs = [], t) {
   const port = await getFreePort();
   const child = spawn(
     DOCATLAS_BIN,
-    [root, '--port', String(port), '--no-open', ...extraArgs],
+    ['--port', String(port), ...extraArgs, root],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let stdout = '';

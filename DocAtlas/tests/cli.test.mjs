@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_HOST, DEFAULT_PORT } from '../src/brand.js';
+import { DEFAULT_PORT } from '../src/brand.js';
 import { parseArguments } from '../src/cli.js';
 import { startDocAtlasServer } from './helpers/docatlas.mjs';
 
@@ -20,10 +20,10 @@ const DOCATLAS_BIN = path.join(DOCATLAS_DIR, 'docatlas');
 test('разбор аргументов CLI и ошибки флагов', () => {
   assert.deepEqual(parseArguments([]), {
     path: null,
-    host: DEFAULT_HOST,
+    host: '0.0.0.0',
     port: DEFAULT_PORT,
     all: false,
-    open: true,
+    open: false,
     token: null,
     detach: false,
     diagnostics: false,
@@ -32,22 +32,22 @@ test('разбор аргументов CLI и ошибки флагов', () =>
   });
   assert.deepEqual(
     parseArguments([
-      'docs',
       '--host=0.0.0.0',
       '--port',
       '9000',
       '--all',
-      '--no-open',
+      '--open',
       '--token',
       'secret',
       '-d',
+      'docs',
     ]),
     {
       path: 'docs',
       host: '0.0.0.0',
       port: 9000,
       all: true,
-      open: false,
+      open: true,
       token: 'secret',
       detach: true,
       diagnostics: false,
@@ -55,12 +55,14 @@ test('разбор аргументов CLI и ошибки флагов', () =>
       version: false,
     },
   );
+  assert.equal(parseArguments(['docs', '--all']).path, 'docs');
   assert.equal(parseArguments(['--detach']).detach, true);
   assert.equal(parseArguments(['--diagnostics']).diagnostics, true);
   assert.throws(
     () => parseArguments(['--detach', '--diagnostics']),
     /несовместимы/,
   );
+  assert.throws(() => parseArguments(['--no-open']), /Неизвестный флаг/);
   assert.throws(() => parseArguments(['--token']), /требует значение/);
   assert.throws(() => parseArguments(['--port', '0']), /диапазоне 1\.\.65535/);
   assert.throws(() => parseArguments(['--port', 'abc']), /Некорректный порт/);
@@ -120,8 +122,9 @@ async function waitForExit(pid, timeoutMs = 3000) {
 test('CLI печатает справку и версию', async () => {
   const help = await runCli(['--help']);
   assert.equal(help.code, 0);
-  assert.match(help.stdout, /Использование: docatlas/);
-  assert.match(help.stdout, /--no-open/);
+  assert.match(help.stdout, /Использование: docatlas .*\[путь\]$/m);
+  assert.match(help.stdout, /--open/);
+  assert.doesNotMatch(help.stdout, /--no-open/);
   assert.match(help.stdout, /-d, --detach/);
 
   const version = await runCli(['--version']);
@@ -153,7 +156,7 @@ test('CLI сообщает о занятом порте и предлагает 
       }),
   );
   const port = blocker.address().port;
-  const result = await runCli(['--port', String(port), '--no-open']);
+  const result = await runCli(['--port', String(port)]);
   assert.equal(result.code, 1);
   assert.match(result.stderr, new RegExp(`Порт ${port} уже занят`));
   assert.match(result.stderr, /--port/);
@@ -181,7 +184,7 @@ test('CLI обслуживает папку без git и корректно з�
 
   const child = spawn(
     DOCATLAS_BIN,
-    [root, '--host', '0.0.0.0', '--port', String(port), '--no-open'],
+    ['--port', String(port), root],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   t.after(() => {
@@ -237,16 +240,12 @@ test('CLI -d запускает сервер в фоне и переживает
   t.after(() => fsp.rm(root, { recursive: true, force: true }));
   await fsp.writeFile(path.join(root, 'README.md'), '# Фон\n\nТекст.\n', 'utf8');
   const port = await getFreePort();
-  const result = await runCli([
-    root,
-    '--host',
-    '127.0.0.1',
-    '--port',
-    String(port),
-    '--no-open',
-    '-d',
-  ]);
+  const result = await runCli(
+    ['--port', String(port), '-d'],
+    { cwd: root },
+  );
   assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Удалённый доступ: http:\/\/<IP-сервера>:/);
   const pidMatch = /Фоновый процесс: PID (\d+)/.exec(result.stdout);
   assert.ok(pidMatch, result.stdout);
   const pid = Number(pidMatch[1]);
@@ -289,7 +288,7 @@ test('CLI --detach сообщает о занятом порте', async (t) => 
       }),
   );
   const port = blocker.address().port;
-  const result = await runCli(['--port', String(port), '--no-open', '--detach']);
+  const result = await runCli(['--port', String(port), '--detach']);
   assert.equal(result.code, 1);
   assert.match(result.stderr, new RegExp(`Порт ${port} уже занят`));
   assert.match(result.stderr, /--port/);
@@ -332,7 +331,7 @@ test('CLI --diagnostics без пути берёт текущую папку, а
     ['README.md', 'root-only.md'],
   );
 
-  const fromReadme = await runCli(['docs/README.md', '--diagnostics'], {
+  const fromReadme = await runCli(['--diagnostics', 'docs/README.md'], {
     cwd: root,
   });
   assert.equal(fromReadme.code, 0, fromReadme.stderr);
@@ -347,7 +346,7 @@ test('CLI --diagnostics печатает JSON и код возврата зав�
   t.after(() => fsp.rm(root, { recursive: true, force: true }));
 
   await fsp.writeFile(path.join(root, 'README.md'), '# Корень\n\nТекст.\n', 'utf8');
-  const clean = await runCli([root, '--diagnostics']);
+  const clean = await runCli(['--diagnostics', root]);
   assert.equal(clean.code, 0, clean.stderr);
   assert.equal(clean.stderr, '');
   const cleanPayload = JSON.parse(clean.stdout);
@@ -363,7 +362,7 @@ test('CLI --diagnostics печатает JSON и код возврата зав�
     '# Корень\n\n[Битая ссылка](missing.md) и TODO: дописать.\n',
     'utf8',
   );
-  const broken = await runCli([root, '--diagnostics']);
+  const broken = await runCli(['--diagnostics', root]);
   assert.equal(broken.code, 1);
   const brokenPayload = JSON.parse(broken.stdout);
   assert.equal(brokenPayload.contract, 'docatlas.diagnostics/v1');
@@ -391,7 +390,7 @@ test('CLI --diagnostics считает stale-code предупреждением
     ].join('\n'),
     'utf8',
   );
-  const result = await runCli([root, '--diagnostics']);
+  const result = await runCli(['--diagnostics', root]);
   assert.equal(result.code, 0, result.stderr);
   const payload = JSON.parse(result.stdout);
   assert.equal(payload.data.summary.errors, 0);
