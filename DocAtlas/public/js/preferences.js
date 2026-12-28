@@ -13,12 +13,12 @@ function defaultStorage() {
 
 export function parseTheme(raw) {
   const value = String(raw ?? '').trim().toLowerCase();
-  return value === 'dark' ? 'dark' : 'light';
+  return value === 'light' ? 'light' : 'dark';
 }
 
 export function loadTheme(storage = defaultStorage()) {
   if (!storage) {
-    return 'light';
+    return 'dark';
   }
   try {
     const stored = storage.getItem(THEME_KEY);
@@ -28,7 +28,7 @@ export function loadTheme(storage = defaultStorage()) {
   } catch {
     // Настройка темы необязательна.
   }
-  return 'light';
+  return 'dark';
 }
 
 export function saveTheme(theme, storage = defaultStorage()) {

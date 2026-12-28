@@ -454,6 +454,7 @@ export function createDocAtlasServer(options) {
   let heartbeatTimer = null;
   let lastSignature = null;
   let signatureInFlight = false;
+  let shutdownStarted = false;
 
   async function documentSnapshotSignature() {
     const discovery = await discoverDocuments(requestedRoot, {
@@ -542,10 +543,6 @@ export function createDocAtlasServer(options) {
     applySecurityHeaders(response);
     const method = request.method || 'GET';
     const headOnly = method === 'HEAD';
-    if (method !== 'GET' && method !== 'HEAD') {
-      sendText(response, request, 405, 'Метод не поддерживается');
-      return;
-    }
     let url;
     try {
       url = new URL(request.url || '/', 'http://localhost');
@@ -558,6 +555,15 @@ export function createDocAtlasServer(options) {
       pathname = decodeURIComponent(url.pathname);
     } catch {
       sendText(response, request, 400, 'Некорректный путь');
+      return;
+    }
+    const isShutdownEndpoint = pathname === '/api/shutdown';
+    const methodAllowed =
+      method === 'GET' ||
+      method === 'HEAD' ||
+      (isShutdownEndpoint && method === 'POST');
+    if (!methodAllowed) {
+      sendText(response, request, 405, 'Метод не поддерживается');
       return;
     }
 
@@ -608,6 +614,25 @@ export function createDocAtlasServer(options) {
         });
         return;
       }
+    }
+
+    if (isShutdownEndpoint) {
+      if (method !== 'POST') {
+        response.setHeader('Allow', 'POST');
+        sendText(response, request, 405, 'Метод не поддерживается');
+        return;
+      }
+      response.once('finish', () => {
+        setImmediate(() => server.shutdown());
+      });
+      sendJson(
+        response,
+        request,
+        200,
+        { appName: APP_NAME, status: 'shutting-down' },
+        { headers: { Connection: 'close' } },
+      );
+      return;
     }
 
     if (pathname === '/api/bundle') {
@@ -868,6 +893,21 @@ export function createDocAtlasServer(options) {
     }
     sseClients.clear();
     stopLiveReload();
+  };
+
+  server.shutdown = () => {
+    if (shutdownStarted) {
+      return;
+    }
+    shutdownStarted = true;
+    server.closeEventStreams();
+    if (server.listening) {
+      server.close();
+    }
+    const timer = setTimeout(() => {
+      server.closeAllConnections?.();
+    }, 60);
+    timer.unref?.();
   };
 
   server.on('close', () => {

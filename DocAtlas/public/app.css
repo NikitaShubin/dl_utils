@@ -44,6 +44,7 @@ html[data-content-width="full"] {
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0f141a;
   --sidebar-bg: #121922;
   --surface: #18212c;
@@ -1481,6 +1482,16 @@ html[data-theme="dark"] .markdown-body .anchor-highlight {
 .topbar-action[aria-pressed="true"] {
   color: var(--accent-hover);
   background: var(--selected-bg);
+}
+
+.shutdown-action:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.shutdown-action:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.6;
 }
 
 .topbar-action-label {

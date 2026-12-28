@@ -40,8 +40,8 @@ export async function writeDocs(root, files) {
 export async function startDocAtlasServer(root, extraArgs = [], t) {
   const port = await getFreePort();
   const child = spawn(
-    process.execPath,
-    [DOCATLAS_BIN, root, '--port', String(port), '--no-open', ...extraArgs],
+    DOCATLAS_BIN,
+    [root, '--port', String(port), '--no-open', ...extraArgs],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let stdout = '';

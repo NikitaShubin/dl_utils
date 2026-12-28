@@ -378,7 +378,10 @@ test('статика и клиентские маршруты отдают SPA',
     const response = await fetch(`${origin}${route}`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
-    assert.match(await response.text(), /<div class="layout">/);
+    const html = await response.text();
+    assert.match(html, /<div class="layout">/);
+    assert.match(html, /<html lang="ru" data-theme="dark">/);
+    assert.match(html, /id="shutdown-button"/);
   }
   const script = await fetch(`${origin}/assets/js/app.js`);
   assert.equal(script.status, 200);
@@ -457,6 +460,36 @@ test('неподдерживаемый метод возвращает 405', asy
   const { origin } = await makeFixture(t);
   const response = await fetch(`${origin}/api/bundle`, { method: 'POST' });
   assert.equal(response.status, 405);
+});
+
+test('POST /api/shutdown останавливает сервер', async (t) => {
+  const { origin, server } = await makeFixture(t);
+  const getResponse = await rawRequest(origin, '/api/shutdown');
+  assert.equal(getResponse.status, 405);
+  assert.equal(getResponse.headers.allow, 'POST');
+  assert.equal(server.listening, true);
+
+  const closed = new Promise((resolve) => server.once('close', resolve));
+  const response = await rawRequest(origin, '/api/shutdown', 'POST');
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(response.body.toString('utf8')), {
+    appName: 'DocAtlas',
+    status: 'shutting-down',
+  });
+  await Promise.race([
+    closed,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Сервер не завершился')), 2000),
+    ),
+  ]);
+  assert.equal(server.listening, false);
+});
+
+test('POST /api/shutdown требует токен доступа', async (t) => {
+  const { origin, server } = await makeFixture(t, { token: 's3cret' });
+  const anonymous = await rawRequest(origin, '/api/shutdown', 'POST');
+  assert.equal(anonymous.status, 401);
+  assert.equal(server.listening, true);
 });
 
 test('сервер добавляет CSP и защитные заголовки, сжимает ответы и отдаёт 304', async (t) => {

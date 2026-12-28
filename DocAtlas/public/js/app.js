@@ -1,4 +1,4 @@
-import { fetchBundle, fetchDocument } from './api.js';
+import { fetchBundle, fetchDocument, requestShutdown } from './api.js';
 import {
   fetchDiagnostics,
   formatDiagnosticsJson,
@@ -83,6 +83,7 @@ const elements = {
   docPager: document.getElementById('doc-pager'),
   themeToggle: document.getElementById('theme-toggle'),
   themeIcons: [...document.querySelectorAll('[data-theme-icon]')],
+  shutdownButton: document.getElementById('shutdown-button'),
   widthToggle: document.getElementById('width-toggle'),
   widthIcons: [...document.querySelectorAll('[data-width-icon]')],
   printControl: document.getElementById('print-control'),
@@ -133,8 +134,9 @@ const state = {
   collapsedFolders: new Set(),
   scrollPositions: {},
   scrollSaveTimer: null,
-  theme: 'light',
+  theme: 'dark',
   contentWidth: 'normal',
+  shutdownRequested: false,
   diagnostics: null,
   diagnosticsLoading: false,
   diagnosticsTab: 'issues',
@@ -378,6 +380,38 @@ function bindThemeEvents() {
       full: 'Колонка на всю ширину',
     };
     showToast(messages[next], 1600);
+  });
+}
+
+function bindShutdownEvents() {
+  const button = elements.shutdownButton;
+  if (!button) {
+    return;
+  }
+  button.addEventListener('click', async () => {
+    if (state.shutdownRequested) {
+      return;
+    }
+    if (!window.confirm(`Завершить работу сервиса ${state.appName}?`)) {
+      return;
+    }
+    state.shutdownRequested = true;
+    button.disabled = true;
+    try {
+      await requestShutdown();
+      state.sseSource?.close();
+      state.sseSource = null;
+      window.clearTimeout(state.refreshTimer);
+      state.refreshTimer = null;
+      button.title = 'Сервис остановлен';
+      button.setAttribute('aria-label', 'Сервис остановлен');
+      showToast('Сервис остановлен. Страницу можно закрыть.', 5000);
+    } catch (error) {
+      state.shutdownRequested = false;
+      button.disabled = false;
+      showToast('Не удалось остановить сервис', 3000);
+      console.warn('DocAtlas: не удалось остановить сервер', error);
+    }
   });
 }
 
@@ -3115,6 +3149,7 @@ function init() {
   bindSearchEvents();
   bindDiagnosticsEvents();
   bindThemeEvents();
+  bindShutdownEvents();
   bindPrintEvents();
   bindNavigationEvents();
   initializeMermaid(state.theme);

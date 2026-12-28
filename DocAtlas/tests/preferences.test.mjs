@@ -37,17 +37,18 @@ test('тема читается, сохраняется и отклоняет н
   assert.equal(parseTheme('dark'), 'dark');
   assert.equal(parseTheme(' DARK '), 'dark');
   assert.equal(parseTheme('light'), 'light');
-  assert.equal(parseTheme('auto'), 'light');
-  assert.equal(parseTheme(null), 'light');
+  assert.equal(parseTheme(' LIGHT '), 'light');
+  assert.equal(parseTheme('auto'), 'dark');
+  assert.equal(parseTheme(null), 'dark');
 
   const storage = makeStorage();
-  assert.equal(loadTheme(storage), 'light');
-  saveTheme('dark', storage);
-  assert.equal(storage.getItem(THEME_KEY), 'dark');
   assert.equal(loadTheme(storage), 'dark');
-  saveTheme('invalid', storage);
+  saveTheme('light', storage);
   assert.equal(storage.getItem(THEME_KEY), 'light');
-  assert.equal(loadTheme(null), 'light');
+  assert.equal(loadTheme(storage), 'light');
+  saveTheme('invalid', storage);
+  assert.equal(storage.getItem(THEME_KEY), 'dark');
+  assert.equal(loadTheme(null), 'dark');
 });
 
 test('ширина колонки читается, сохраняется и отклоняет неизвестные значения', () => {
@@ -139,7 +140,7 @@ test('настройки переживают ошибки localStorage', () => 
       throw new Error('storage disabled');
     },
   };
-  assert.equal(loadTheme(broken), 'light');
+  assert.equal(loadTheme(broken), 'dark');
   assert.equal(loadContentWidth(broken), 'normal');
   assert.doesNotThrow(() => saveTheme('dark', broken));
   assert.doesNotThrow(() => saveContentWidth('wide', broken));

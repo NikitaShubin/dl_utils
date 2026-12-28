@@ -34,6 +34,23 @@ export async function fetchBundle() {
   return response.json();
 }
 
+export async function requestShutdown() {
+  const response = await fetch('/api/shutdown', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    throw new Error(
+      await readErrorMessage(
+        response,
+        `Сервер вернул код ${response.status}`,
+      ),
+    );
+  }
+  return response.json();
+}
+
 export async function fetchDocument(docPath, options = {}) {
   const headers = { Accept: 'application/json' };
   if (options.etag) {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="light">
+<html lang="ru" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -203,8 +203,8 @@
           type="button"
           class="topbar-action"
           id="theme-toggle"
-          aria-label="Включить тёмную тему"
-          title="Светлая тема — включить тёмную"
+          aria-label="Включить светлую тему"
+          title="Тёмная тема — включить светлую"
         >
           <svg
             viewBox="0 0 24 24"
@@ -212,6 +212,7 @@
             height="18"
             aria-hidden="true"
             data-theme-icon="light"
+            hidden
           >
             <circle
               cx="12"
@@ -235,7 +236,6 @@
             height="18"
             aria-hidden="true"
             data-theme-icon="dark"
-            hidden
           >
             <path
               d="M20 14.2A8.5 8.5 0 0 1 9.8 4a8.5 8.5 0 1 0 10.2 10.2z"
@@ -339,6 +339,25 @@
               stroke="currentColor"
               stroke-width="1.6"
               stroke-linecap="round"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="topbar-action shutdown-action"
+          id="shutdown-button"
+          aria-label="Завершить работу сервиса"
+          title="Завершить работу сервиса"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             />
           </svg>
         </button>

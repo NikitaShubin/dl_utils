@@ -303,6 +303,8 @@ export async function runCli(argv) {
       }
     };
 
+    server.once('close', () => finish(0));
+
     server.on('error', (error) => {
       if (error && error.code === 'EADDRINUSE') {
         const suggestedPort = options.port < 65535 ? options.port + 1 : 8765;
@@ -349,9 +351,7 @@ export async function runCli(argv) {
         openBrowser(localUrl);
       }
       const shutdown = () => {
-        server.close(() => finish(0));
-        server.closeEventStreams?.();
-        setTimeout(() => server.closeAllConnections?.(), 60);
+        server.shutdown();
       };
       process.once('SIGINT', shutdown);
       process.once('SIGTERM', shutdown);

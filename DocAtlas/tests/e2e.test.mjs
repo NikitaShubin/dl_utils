@@ -230,16 +230,7 @@ test('браузерный E2E: навигация, поиск, рендерин
 
   // Кнопки темы и ширины меняют состояние, значок и подсказку.
   assert.equal(await page.locator('#settings-panel').count(), 0);
-  assert.equal(
-    await page.locator('#theme-toggle').getAttribute('title'),
-    'Светлая тема — включить тёмную',
-  );
-  await page.locator('#theme-toggle').click();
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-  assert.equal(
-    await page.evaluate(() => localStorage.getItem('docatlas:theme')),
-    'dark',
-  );
   assert.equal(
     await page.locator('#theme-toggle').getAttribute('title'),
     'Тёмная тема — включить светлую',
@@ -252,21 +243,39 @@ test('браузерный E2E: навигация, поиск, рендерин
     await page.locator('[data-theme-icon="light"]').isHidden(),
     true,
   );
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForSelector('#article h1');
-  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-  assert.equal(
-    await page.locator('[data-theme-icon="dark"]').isVisible(),
-    true,
-  );
   await page.locator('#theme-toggle').click();
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem('docatlas:theme')),
+    'light',
+  );
   assert.equal(
     await page.locator('#theme-toggle').getAttribute('title'),
     'Светлая тема — включить тёмную',
   );
   assert.equal(
     await page.locator('[data-theme-icon="light"]').isVisible(),
+    true,
+  );
+  assert.equal(
+    await page.locator('[data-theme-icon="dark"]').isHidden(),
+    true,
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('#article h1');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+  assert.equal(
+    await page.locator('[data-theme-icon="light"]').isVisible(),
+    true,
+  );
+  await page.locator('#theme-toggle').click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  assert.equal(
+    await page.locator('#theme-toggle').getAttribute('title'),
+    'Тёмная тема — включить светлую',
+  );
+  assert.equal(
+    await page.locator('[data-theme-icon="dark"]').isVisible(),
     true,
   );
 

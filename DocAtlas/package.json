@@ -11,7 +11,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "start": "node ./docatlas",
+    "start": "./docatlas",
     "test": "node --test tests/*.test.mjs",
     "update-bundle": "node ./tools/build-bundle.mjs",
     "check-bundle": "node ./tools/build-bundle.mjs --check"

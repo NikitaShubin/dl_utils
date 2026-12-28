@@ -63,7 +63,7 @@ test('разбор аргументов CLI и ошибки флагов', () =>
 
 function runCli(args, options = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [DOCATLAS_BIN, ...args], {
+    const child = spawn(DOCATLAS_BIN, args, {
       cwd: options.cwd || DOCATLAS_DIR,
       env: { ...process.env, ...(options.env || {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -90,6 +90,17 @@ test('CLI печатает справку и версию', async () => {
   const version = await runCli(['--version']);
   assert.equal(version.code, 0);
   assert.equal(version.stdout.trim(), 'DocAtlas 0.1.0');
+});
+
+test('CLI сообщает, если Node.js не найден в PATH', async (t) => {
+  const emptyPath = await fsp.mkdtemp(path.join(os.tmpdir(), 'docatlas-no-node-'));
+  t.after(() => fsp.rm(emptyPath, { recursive: true, force: true }));
+  const result = await runCli(['--help'], { env: { PATH: emptyPath } });
+  assert.equal(result.code, 127);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /DocAtlas: не найден Node\.js/);
+  assert.match(result.stderr, /версия 18 или новее/);
+  assert.match(result.stderr, /добавьте команду node в PATH/);
 });
 
 test('CLI сообщает о занятом порте и предлагает --port', async (t) => {
@@ -132,8 +143,8 @@ test('CLI обслуживает папку без git и корректно з�
   await new Promise((resolve) => probe.close(resolve));
 
   const child = spawn(
-    process.execPath,
-    [DOCATLAS_BIN, root, '--host', '0.0.0.0', '--port', String(port), '--no-open'],
+    DOCATLAS_BIN,
+    [root, '--host', '0.0.0.0', '--port', String(port), '--no-open'],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   t.after(() => {
