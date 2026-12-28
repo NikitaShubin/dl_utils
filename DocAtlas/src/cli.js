@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   APP_NAME,
@@ -18,7 +20,7 @@ function usage() {
   return [
     `${APP_NAME}: локальный просмотр Markdown-документации`,
     '',
-    `Использование: ${CLI_NAME} [путь] [--host HOST] [--port PORT] [--all] [--no-open] [--token TOKEN] [--diagnostics]`,
+    `Использование: ${CLI_NAME} [путь] [--host HOST] [--port PORT] [--all] [--no-open] [--token TOKEN] [-d|--detach] [--diagnostics]`,
     '',
     'Аргументы:',
     '  путь          папка проекта или путь к стартовому Markdown; по умолчанию текущая папка',
@@ -26,6 +28,7 @@ function usage() {
     `  --port PORT   порт; по умолчанию ${DEFAULT_PORT}`,
     '  --all         показывать все .md, а не только достижимые от README.md',
     '  --no-open     не открывать браузер',
+    '  -d, --detach  запустить сервер в фоне и выйти',
     '  --token TOKEN требовать токен доступа к серверу',
     '  --diagnostics напечатать JSON-отчёт диагностики для CI',
     '  -h, --help    показать справку',
@@ -36,6 +39,7 @@ function usage() {
     `  ${CLI_NAME} docs/README.md`,
     `  ${CLI_NAME} /path/to/repo --port 8766`,
     `  ${CLI_NAME} --host 0.0.0.0 --port 8765 --no-open --token secret`,
+    `  ${CLI_NAME} . --host 0.0.0.0 --no-open --token secret -d`,
     `  ${CLI_NAME} --diagnostics .`,
   ].join('\n');
 }
@@ -59,6 +63,7 @@ export function parseArguments(argv) {
     all: false,
     open: true,
     token: null,
+    detach: false,
     diagnostics: false,
     help: false,
     version: false,
@@ -91,6 +96,10 @@ export function parseArguments(argv) {
     }
     if (argument === '--no-open') {
       options.open = false;
+      continue;
+    }
+    if (argument === '-d' || argument === '--detach') {
+      options.detach = true;
       continue;
     }
     if (argument === '--diagnostics') {
@@ -134,6 +143,9 @@ export function parseArguments(argv) {
     }
     options.path = argument;
     positionalSeen = true;
+  }
+  if (options.detach && options.diagnostics) {
+    throw new Error('Флаги --detach и --diagnostics несовместимы');
   }
   return options;
 }
@@ -185,6 +197,155 @@ function openBrowser(url) {
   } catch {
     // Браузер необязателен: ошибка открытия не должна останавливать сервер.
   }
+}
+
+const MAIN_SCRIPT = fileURLToPath(new URL('./main.js', import.meta.url));
+
+function detachArguments(argv) {
+  const result = [];
+  let positionalEnded = false;
+  for (const argument of argv) {
+    if (positionalEnded) {
+      result.push(argument);
+    } else if (argument === '--') {
+      positionalEnded = true;
+      result.push(argument);
+    } else if (argument !== '-d' && argument !== '--detach') {
+      result.push(argument);
+    }
+  }
+  return result;
+}
+
+function formatServerError(error, options) {
+  if (error && error.code === 'EADDRINUSE') {
+    const suggestedPort = options.port < 65535 ? options.port + 1 : 8765;
+    return (
+      `Порт ${options.port} уже занят. Укажите другой порт: ` +
+      `${CLI_NAME} --port ${suggestedPort}`
+    );
+  }
+  if (error && error.code === 'EACCES') {
+    return `Нет доступа к адресу ${options.host}:${options.port}: ${error.message}`;
+  }
+  return `Не удалось запустить сервер: ${
+    error instanceof Error ? error.message : String(error)
+  }`;
+}
+
+function notifyParent(message) {
+  if (!process.send || !process.connected) {
+    return;
+  }
+  try {
+    process.send(message, () => {
+      try {
+        process.disconnect();
+      } catch {
+        // Родитель уже закрыл канал.
+      }
+    });
+  } catch {
+    // Канал уже закрыт.
+  }
+}
+
+async function runDetached(argv, options) {
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docatlas-'));
+  const logPath = path.join(logDir, 'docatlas.log');
+  const logFd = fs.openSync(logPath, 'a', 0o600);
+  let child;
+  try {
+    child = spawn(process.execPath, [MAIN_SCRIPT, ...detachArguments(argv)], {
+      cwd: process.cwd(),
+      detached: true,
+      stdio: ['ignore', logFd, logFd, 'ipc'],
+    });
+  } catch (error) {
+    fs.closeSync(logFd);
+    process.stderr.write(
+      `Не удалось запустить фоновый сервер: ${
+        error instanceof Error ? error.message : String(error)
+      }\n`,
+    );
+    return 1;
+  }
+  fs.closeSync(logFd);
+
+  return await new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const settle = (code) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer) {
+        clearTimeout(timer);
+      }
+      child.removeAllListeners('message');
+      child.removeAllListeners('error');
+      child.removeAllListeners('exit');
+      resolve(code);
+    };
+    timer = setTimeout(() => {
+      process.stderr.write(
+        `Фоновый сервер не сообщил о готовности за 15 секунд. Лог: ${logPath}\n`,
+      );
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // Процесс уже завершился.
+      }
+      settle(1);
+    }, 15000);
+    child.on('message', (message) => {
+      if (!message || typeof message !== 'object') {
+        return;
+      }
+      if (message.type === 'ready') {
+        const lines = Array.isArray(message.lines) ? message.lines : [];
+        process.stdout.write(
+          [
+            ...lines,
+            `Фоновый процесс: PID ${child.pid}`,
+            `Лог: ${logPath}`,
+          ].join('\n') + '\n',
+        );
+        try {
+          child.disconnect();
+        } catch {
+          // Канал уже закрыт.
+        }
+        child.unref();
+        settle(0);
+      } else if (message.type === 'error') {
+        process.stderr.write(
+          `${String(message.message || 'Не удалось запустить сервер')}\n`,
+        );
+        settle(1);
+      }
+    });
+    child.on('error', (error) => {
+      process.stderr.write(
+        `Не удалось запустить фоновый сервер: ${
+          error instanceof Error ? error.message : String(error)
+        }\n`,
+      );
+      settle(1);
+    });
+    child.on('exit', (code, signal) => {
+      if (settled) {
+        return;
+      }
+      process.stderr.write(
+        `Фоновый сервер завершился до запуска (код ${
+          code ?? 'нет'
+        }, сигнал ${signal ?? 'нет'}). Лог: ${logPath}\n`,
+      );
+      settle(1);
+    });
+  });
 }
 
 async function runDiagnosticsMode(root, { all, homeDocument }) {
@@ -279,6 +440,10 @@ export async function runCli(argv) {
     }
   }
 
+  if (options.detach) {
+    return await runDetached(argv, options);
+  }
+
   let server;
   try {
     server = createDocAtlasServer({
@@ -288,9 +453,9 @@ export async function runCli(argv) {
       homeDocument,
     });
   } catch (error) {
-    process.stderr.write(
-      `${error instanceof Error ? error.message : String(error)}\n`,
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${message}\n`);
+    notifyParent({ type: 'error', message });
     return 1;
   }
 
@@ -306,23 +471,9 @@ export async function runCli(argv) {
     server.once('close', () => finish(0));
 
     server.on('error', (error) => {
-      if (error && error.code === 'EADDRINUSE') {
-        const suggestedPort = options.port < 65535 ? options.port + 1 : 8765;
-        process.stderr.write(
-          `Порт ${options.port} уже занят. Укажите другой порт: ` +
-            `${CLI_NAME} --port ${suggestedPort}\n`,
-        );
-      } else if (error && error.code === 'EACCES') {
-        process.stderr.write(
-          `Нет доступа к адресу ${options.host}:${options.port}: ${error.message}\n`,
-        );
-      } else {
-        process.stderr.write(
-          `Не удалось запустить сервер: ${
-            error instanceof Error ? error.message : String(error)
-          }\n`,
-        );
-      }
+      const message = formatServerError(error, options);
+      process.stderr.write(`${message}\n`);
+      notifyParent({ type: 'error', message });
       finish(1);
     });
 
@@ -347,6 +498,7 @@ export async function runCli(argv) {
         lines.push('Доступ защищён токеном из --token.');
       }
       process.stdout.write(`${lines.join('\n')}\n`);
+      notifyParent({ type: 'ready', lines });
       if (options.open) {
         openBrowser(localUrl);
       }

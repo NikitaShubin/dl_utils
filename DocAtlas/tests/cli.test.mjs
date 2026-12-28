@@ -25,6 +25,7 @@ test('разбор аргументов CLI и ошибки флагов', () =>
     all: false,
     open: true,
     token: null,
+    detach: false,
     diagnostics: false,
     help: false,
     version: false,
@@ -39,7 +40,7 @@ test('разбор аргументов CLI и ошибки флагов', () =>
       '--no-open',
       '--token',
       'secret',
-      '--diagnostics',
+      '-d',
     ]),
     {
       path: 'docs',
@@ -48,10 +49,17 @@ test('разбор аргументов CLI и ошибки флагов', () =>
       all: true,
       open: false,
       token: 'secret',
-      diagnostics: true,
+      detach: true,
+      diagnostics: false,
       help: false,
       version: false,
     },
+  );
+  assert.equal(parseArguments(['--detach']).detach, true);
+  assert.equal(parseArguments(['--diagnostics']).diagnostics, true);
+  assert.throws(
+    () => parseArguments(['--detach', '--diagnostics']),
+    /несовместимы/,
   );
   assert.throws(() => parseArguments(['--token']), /требует значение/);
   assert.throws(() => parseArguments(['--port', '0']), /диапазоне 1\.\.65535/);
@@ -81,11 +89,40 @@ function runCli(args, options = {}) {
   });
 }
 
+async function getFreePort() {
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const port = probe.address().port;
+  await new Promise((resolve, reject) => {
+    probe.close((error) => (error ? reject(error) : resolve()));
+  });
+  return port;
+}
+
+async function waitForExit(pid, timeoutMs = 3000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error?.code === 'ESRCH') {
+        return;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Процесс ${pid} не завершился`);
+}
+
 test('CLI печатает справку и версию', async () => {
   const help = await runCli(['--help']);
   assert.equal(help.code, 0);
   assert.match(help.stdout, /Использование: docatlas/);
   assert.match(help.stdout, /--no-open/);
+  assert.match(help.stdout, /-d, --detach/);
 
   const version = await runCli(['--version']);
   assert.equal(version.code, 0);
@@ -193,6 +230,69 @@ test('CLI обслуживает папку без git и корректно з�
   const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)));
   child.kill('SIGTERM');
   assert.equal(await exited, 0);
+});
+
+test('CLI -d запускает сервер в фоне и переживает выход родителя', async (t) => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'docatlas-detach-'));
+  t.after(() => fsp.rm(root, { recursive: true, force: true }));
+  await fsp.writeFile(path.join(root, 'README.md'), '# Фон\n\nТекст.\n', 'utf8');
+  const port = await getFreePort();
+  const result = await runCli([
+    root,
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(port),
+    '--no-open',
+    '-d',
+  ]);
+  assert.equal(result.code, 0, result.stderr);
+  const pidMatch = /Фоновый процесс: PID (\d+)/.exec(result.stdout);
+  assert.ok(pidMatch, result.stdout);
+  const pid = Number(pidMatch[1]);
+  const logMatch = /^Лог: (.+)$/m.exec(result.stdout);
+  assert.ok(logMatch, result.stdout);
+  const logPath = logMatch[1];
+  t.after(async () => {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Процесс уже завершился.
+    }
+    await fsp.rm(path.dirname(logPath), { recursive: true, force: true });
+  });
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/bundle`);
+  assert.equal(response.status, 200);
+  const bundle = await response.json();
+  assert.equal(bundle.appName, 'DocAtlas');
+  const log = await fsp.readFile(logPath, 'utf8');
+  assert.match(log, /DocAtlas запущен/);
+
+  const stop = await fetch(`http://127.0.0.1:${port}/api/shutdown`, {
+    method: 'POST',
+  });
+  assert.equal(stop.status, 200);
+  await waitForExit(pid);
+});
+
+test('CLI --detach сообщает о занятом порте', async (t) => {
+  const blocker = net.createServer();
+  await new Promise((resolve, reject) => {
+    blocker.once('error', reject);
+    blocker.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        blocker.close(() => resolve());
+      }),
+  );
+  const port = blocker.address().port;
+  const result = await runCli(['--port', String(port), '--no-open', '--detach']);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, new RegExp(`Порт ${port} уже занят`));
+  assert.match(result.stderr, /--port/);
 });
 
 test('CLI --diagnostics без пути берёт текущую папку, а с README-файлом строит ветку от него', async (t) => {
